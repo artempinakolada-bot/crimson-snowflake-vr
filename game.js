@@ -1121,7 +1121,98 @@ export const santa = {
   monsterStage: 0,
   monsterTimer: 0
 };
+function santaCanStepTo(nextPos) {
+  for (const door of STATE.doors) {
+    if (!door.isOpen && door.handleWorld.distanceTo(nextPos) < 1.8) {
+      door.isOpen = true;
+      door.targetAngle = -1.45;
+      door.collider.makeEmpty();
+      playRealisticSFX('wood_step', 0.4);
+    }
+  }
+  const sBox = new THREE.Box3().setFromCenterAndSize(
+    new THREE.Vector3(nextPos.x, 1.0, nextPos.z),
+    new THREE.Vector3(0.5, 1.8, 0.5)
+  );
+  for (const wBox of STATE.wallsColliders) {
+    if (wBox.intersectsBox(sBox)) return false;
+  }
+  return true;
+}
 
+function getSafeNextWaypoint(currentPos, finalTarget) {
+  const santaInWorkshop = currentPos.x > 4.2 && currentPos.z > 0.5;
+  const targetInWorkshop = finalTarget.x > 4.2 && finalTarget.z > 0.5;
+  if (santaInWorkshop !== targetInWorkshop) {
+    return new THREE.Vector3(santaInWorkshop ? 3.5 : 5.0, 0, 4.4);
+  }
+
+  const sameSide = (currentPos.z < 0.5 && finalTarget.z < 0.5) || (currentPos.z >= 0.5 && finalTarget.z >= 0.5);
+  if (!sameSide) {
+    return new THREE.Vector3(0, 0, currentPos.z < 0.5 ? 1.0 : 0.0);
+  }
+
+  const sameYard = (currentPos.z < 7 && finalTarget.z < 7) || (currentPos.z >= 7 && finalTarget.z >= 7);
+  if (!sameYard) {
+    return new THREE.Vector3(0, 0, currentPos.z < 7 ? 7.6 : 6.4);
+  }
+
+  return finalTarget;
+}
+
+function santaGrabNearestObject() {
+  if (santa.heldItem) return;
+  let best = null;
+  let bestDist = 3.0;
+  for (const item of STATE.grabbables) {
+    if (!item.visible || item.userData.grabbedBy !== null || item.userData.kind === 'darkRelic') continue;
+    const d = item.position.distanceTo(santa.root.position);
+    if (d < bestDist) {
+      bestDist = d;
+      best = item;
+    }
+  }
+  if (best) {
+    santa.heldItem = best;
+    best.userData.grabbedBy = 'santa';
+    best.userData.velocity.set(0, 0, 0);
+  }
+}
+
+function santaThrowHeldItem(targetPos) {
+  const item = santa.heldItem;
+  if (!item) return;
+  item.userData.grabbedBy = null;
+  item.userData.thrownBySanta = true;
+  const dir = new THREE.Vector3().subVectors(targetPos, item.position).normalize();
+  dir.y += 0.14;
+  item.userData.velocity.copy(dir.multiplyScalar(11.5));
+  santa.heldItem = null;
+  emitNoise(santa.root.position, 0.7, 'wood_step');
+}
+
+function updateSantaEyesAndBlink(dt, playerPos, canSeePlayer) {
+  santa.blinkTimer -= dt;
+  if (santa.blinkTimer <= 0) santa.blinkTimer = 2.4 + Math.random() * 3.2;
+  const isBlinking = santa.blinkTimer < 0.14;
+  const lidAngle = isBlinking ? 0.1 : -Math.PI / 2;
+  santa.eyelidL.rotation.x = THREE.MathUtils.lerp(santa.eyelidL.rotation.x, lidAngle, dt * 35);
+  santa.eyelidR.rotation.x = THREE.MathUtils.lerp(santa.eyelidR.rotation.x, lidAngle, dt * 35);
+
+  if (canSeePlayer) {
+    santa.eyeL.lookAt(playerPos.x, playerPos.y + 1.4, playerPos.z);
+    santa.eyeR.lookAt(playerPos.x, playerPos.y + 1.4, playerPos.z);
+  } else {
+    santa.eyeLookTimer -= dt;
+    if (santa.eyeLookTimer <= 0) {
+      santa.eyeLookTimer = 0.9 + Math.random() * 1.5;
+      santa.eyeLookTarget.set((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.22);
+    }
+    santa.eyeL.rotation.y = THREE.MathUtils.lerp(santa.eyeL.rotation.y, santa.eyeLookTarget.x, dt * 10);
+    santa.eyeL.rotation.x = THREE.MathUtils.lerp(santa.eyeL.rotation.x, santa.eyeLookTarget.y, dt * 10);
+    santa.eyeR.rotation.copy(santa.eyeL.rotation);
+  }
+}
 export function buildEvilSanta() {
   const furMat = new THREE.MeshStandardMaterial({ color: 0xbcb6ad, roughness: 0.96 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0x8f5246, roughness: 0.68 });
