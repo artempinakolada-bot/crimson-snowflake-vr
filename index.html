@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crimson Snowflake — VR Horror</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #040101;
+      color: #ede2e2;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }
+    #warning-screen {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, #240404 0%, #020000 100%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+    .warn-box {
+      max-width: 560px;
+      border: 2px solid #990000;
+      background: rgba(14, 3, 3, 0.94);
+      padding: 28px;
+      border-radius: 12px;
+      box-shadow: 0 0 60px rgba(200, 0, 0, 0.4);
+    }
+    h1 {
+      color: #ff2626;
+      font-size: 25px;
+      letter-spacing: 2px;
+      margin-bottom: 14px;
+      text-transform: uppercase;
+    }
+    p {
+      font-size: 15px;
+      line-height: 1.55;
+      color: #d6c5c5;
+      margin-bottom: 16px;
+    }
+    button {
+      background: #8f0000;
+      color: #fff;
+      border: 1px solid #ff4d4d;
+      padding: 14px 28px;
+      font-size: 16px;
+      font-weight: 700;
+      border-radius: 8px;
+      cursor: pointer;
+      letter-spacing: 1px;
+      transition: 0.2s;
+    }
+    button:hover { background: #bd0000; transform: scale(1.03); }
+    #vr-btn-container { margin-top: 16px; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://jsdelivr.net",
+        "three/addons/": "https://jsdelivr.net"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="warning-screen">
+    <div class="warn-box">
+      <h1>⚠️ CRIMSON SNOWFLAKE — ПРЕДУПРЕЖДЕНИЕ</h1>
+      <p>
+        Эта VR-игра содержит <b>резкие скримеры, преследование, громкие звуки, темноту и пугающую мимику</b>.
+        Перед входом в шлем убедитесь, что вокруг вас достаточно свободного места — вам придётся приседать,
+        уворачиваться от брошенных предметов и активно двигать руками для бега.
+      </p>
+      <p style="font-size: 13px; color: #9c8888;">
+        Управление Meta Quest 3S: Стик — шаг | Стик + взмахи руками — спринт | Курок/Хват — брать и бросать предметы | Реальный присед — тихое прохождение под колокольчиками.
+      </p>
+      <button id="accept-btn">Я ГОТОВ ВОЙТИ В ДОМ</button>
+      <div id="vr-btn-container"></div>
+    </div>
+  </div>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
