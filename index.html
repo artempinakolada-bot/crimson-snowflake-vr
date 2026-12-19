@@ -107,7 +107,7 @@
   <script type="module">
     const logEl = document.getElementById('err-log');
     try {
-      await import('./game.js?v=10');
+      await import('./game.js?v=' + Date.now());
       logEl.style.color = '#6bff8a';
       logEl.textContent = 'Готово! Наденьте Meta Quest 3S и нажмите зелёную кнопку ENTER VR.';
     } catch (err) {
