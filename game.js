@@ -156,7 +156,7 @@ export function playRealisticSFX(type, intensity = 0.6) {
       osc.stop(t0 + 0.22);
     }
   } else if (type === 'metal_clang' || type === 'bell') {
-    const freqs = type === 'bell' ? [1320, 1980, 2640] :;
+    const freqs = type === 'bell' ? new Array(1320, 1980, 2640) : new Array(420, 680, 1150);
     for (const f of freqs) {
       const osc = audioCtx.createOscillator();
       const g = audioCtx.createGain();
