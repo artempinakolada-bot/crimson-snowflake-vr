@@ -962,6 +962,17 @@ function spawnNeighborNPC(x, y, z, role, phrase) {
     isRescuer: true
   });
 }
+function createBreakableWindow(x, y, z, w, h, d) {
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), MATS.glass);
+  pane.position.set(x, y, z);
+  pane.userData = {
+    broken: false,
+    box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, y, z), new THREE.Vector3(w + 0.35, h, d + 0.35))
+  };
+  scene.add(pane);
+  STATE.breakables.push(pane);
+}
+
 // ================= ДЕТАЛИЗИРОВАННЫЕ 3D-МОДЕЛИ ПРЕДМЕТОВ =================
 export function spawnGrabbable(kind, pos, mass = 1.0, heavy = false) {
   const group = new THREE.Group();
