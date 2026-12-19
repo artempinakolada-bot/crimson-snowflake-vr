@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Crimson Snowflake — VR Action Horror</title>
+  <title>Crimson Snowflake V3.0 — VR Horror</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #040101;
+      background: #030101;
       color: #ede2e2;
       font-family: 'Segoe UI', system-ui, sans-serif;
       overflow: hidden;
@@ -19,7 +19,7 @@
     #warning-screen {
       position: fixed;
       inset: 0;
-      background: radial-gradient(circle at center, #290404 0%, #020000 100%);
+      background: radial-gradient(circle at center, #2b0303 0%, #010000 100%);
       z-index: 9999;
       display: flex;
       flex-direction: column;
@@ -30,52 +30,24 @@
     }
     .warn-box {
       max-width: 580px;
-      border: 2px solid #a80000;
-      background: rgba(12, 3, 3, 0.95);
+      border: 2px solid #b30000;
+      background: rgba(10, 2, 2, 0.96);
       padding: 28px;
       border-radius: 14px;
-      box-shadow: 0 0 70px rgba(210, 0, 0, 0.45);
+      box-shadow: 0 0 80px rgba(220, 0, 0, 0.5);
     }
-    h1 {
-      color: #ff2626;
-      font-size: 23px;
-      letter-spacing: 2px;
-      margin-bottom: 12px;
-      text-transform: uppercase;
-    }
-    p {
-      font-size: 14px;
-      line-height: 1.55;
-      color: #d6c5c5;
-      margin-bottom: 14px;
-    }
+    h1 { color: #ff2a2a; font-size: 23px; letter-spacing: 2px; margin-bottom: 12px; }
+    p { font-size: 14px; line-height: 1.55; color: #d6c5c5; margin-bottom: 16px; }
     button {
-      background: #8f0000;
-      color: #fff;
-      border: 1px solid #ff4d4d;
-      padding: 13px 26px;
-      font-size: 15px;
-      font-weight: 700;
-      border-radius: 8px;
-      cursor: pointer;
+      background: #8f0000; color: #fff; border: 1px solid #ff4d4d;
+      padding: 13px 26px; font-size: 15px; font-weight: 700; border-radius: 8px; cursor: pointer;
     }
     #vr-btn-container { margin-top: 16px; min-height: 52px; }
     #vr-btn-container button {
-      position: static !important;
-      width: auto !important;
-      padding: 14px 30px !important;
-      background: #145a1e !important;
-      border: 2px solid #4dff6b !important;
-      font-size: 17px !important;
-      opacity: 1 !important;
+      position: static !important; width: auto !important; padding: 14px 32px !important;
+      background: #145a1e !important; border: 2px solid #4dff6b !important; font-size: 17px !important;
     }
-    #err-log {
-      margin-top: 12px;
-      color: #ff7777;
-      font-size: 13px;
-      font-family: monospace;
-      word-break: break-word;
-    }
+    #err-log { margin-top: 12px; color: #ff7777; font-size: 13px; font-family: monospace; }
   </style>
   <script>
     const im = document.createElement('script');
@@ -94,14 +66,14 @@
 <body>
   <div id="warning-screen">
     <div class="warn-box">
-      <h1>⚠️ CRIMSON SNOWFLAKE — ПРЕДУПРЕЖДЕНИЕ</h1>
+      <h1>⚠️ CRIMSON SNOWFLAKE V3.0 — ХОРРОР</h1>
       <p>
-        Психологический VR-хоррор: <b>преследование, похищения, скримеры, клаустрофобия и жуткие трансформации</b>.
-        Убедитесь, что вокруг вас достаточно места — вам придётся приседать, открывать двери, отбиваться предметами и бегать руками.
+        Игра содержит <b>тяжёлую атмосферу, похищения, преследование, скримеры и жуткие метаморфозы</b>.
+        Включите звук в шлеме на полную громкость.
       </p>
-      <button id="accept-btn">ПОДТВЕРДИТЬ И ЗАКРЫТЬ</button>
+      <button id="accept-btn">ПОДТВЕРДИТЬ</button>
       <div id="vr-btn-container"></div>
-      <div id="err-log">Загрузка ресурсов...</div>
+      <div id="err-log">Загрузка V3.0...</div>
     </div>
   </div>
   <script type="module">
@@ -109,9 +81,9 @@
     try {
       await import('./game.js?v=' + Date.now());
       logEl.style.color = '#6bff8a';
-      logEl.textContent = 'Готово! Наденьте Meta Quest 3S и нажмите зелёную кнопку ENTER VR.';
+      logEl.textContent = 'V3.0 загружена! Нажмите зелёную кнопку ENTER VR.';
     } catch (err) {
-      logEl.textContent = 'Ошибка загрузки: ' + err.message;
+      logEl.textContent = 'Ошибка: ' + err.message;
     }
   </script>
 </body>
