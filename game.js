@@ -1,3 +1,4 @@
+
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 
@@ -15,24 +16,20 @@ export const STATE = {
   isRunning: false,
   isCrouching: false,
   playerHP: 100,
-  // Прогресс побега с территории
   gateWireCut: false,
   gatePlanksRemoved: false,
   iceKeyMelted: false,
   gateUnlocked: false,
-  // Списки мира и коллизий
   wallsColliders: [],
   doors: [],
   grabbables: [],
   breakables: [],
   bells: [],
   hidingSpots: [],
-  npcs: [], // Соседи на улице и эльфы в мастерской
-  // Слух маньяка
+  npcs: [],
   lastNoisePos: null,
   lastNoiseLevel: 0,
   lastNoiseTime: 0,
-  // Долгий уход Деда Мороза за детьми (20 минут = 1200 сек)
   santaAway: false,
   santaAwayTimer: 0
 };
@@ -44,7 +41,7 @@ scene.fog = new THREE.FogExp2(0x070b15, 0.024);
 
 export const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 110);
 export const playerRig = new THREE.Group();
-playerRig.position.set(0, 1.5, 12.5); // Начало предыстории от 3-го лица у ворот дома
+playerRig.position.set(0, 1.5, 12.5);
 playerRig.add(camera);
 scene.add(playerRig);
 
@@ -79,7 +76,7 @@ if (acceptBtn) {
   });
 }
 
-// ================= РЕАЛИСТИЧНЫЙ ЗВУКОВОЙ ДВИЖОК (ФИЛЬТРОВАННЫЙ ШУМ + ИМПУЛЬСЫ) =================
+// ================= РЕАЛИСТИЧНЫЙ ЗВУКОВОЙ ДВИЖОК =================
 export const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 let noiseBufferGlobal = null;
 let windGain = null;
@@ -140,7 +137,6 @@ export function playRealisticSFX(type, intensity = 0.6) {
     g.connect(audioCtx.destination);
     src.start(now, Math.random() * 1.2, 0.16);
   } else if (type === 'glass') {
-    // Каскад звонких осколков стекла
     for (let k = 0; k < 5; k++) {
       const osc = audioCtx.createOscillator();
       const g = audioCtx.createGain();
@@ -170,7 +166,6 @@ export function playRealisticSFX(type, intensity = 0.6) {
       osc.stop(now + 0.7);
     }
   } else if (type === 'breath_rasp') {
-    // Тяжёлое хриплое дыхание маньяка рядом
     const src = audioCtx.createBufferSource();
     src.buffer = buf;
     const filter = audioCtx.createBiquadFilter();
@@ -223,8 +218,7 @@ export function emitNoise(pos, level, type = 'wood_step') {
   }
   playRealisticSFX(type, level);
 }
-
-// ================= МНОГОГОЛОСАЯ ОЗВУЧКА ПЕРСОНАЖЕЙ + 3D-СУБТИТРЫ =================
+// ================= МНОГОГОЛОСАЯ ОЗВУЧКА + 3D-СУБТИТРЫ =================
 let availableRuVoices = [];
 if ('speechSynthesis' in window) {
   const loadVoices = () => {
@@ -252,7 +246,6 @@ export function updateSubtitles(dt) {
   }
 }
 
-// role: 'santa' | 'elf' | 'neighbor_man' | 'neighbor_woman'
 export function speakCharacter(role, text, worldAnchorPos = null) {
   if (worldAnchorPos) {
     subtitleSprite.position.set(worldAnchorPos.x, worldAnchorPos.y + 2.25, worldAnchorPos.z);
@@ -260,7 +253,7 @@ export function speakCharacter(role, text, worldAnchorPos = null) {
     subtitleHideTimer = Math.max(3.5, text.length * 0.08);
 
     subCtx.clearRect(0, 0, 1024, 192);
-    subCtx.fillStyle = 'rgba(8, 6, 10, 0.78)';
+    subCtx.fillStyle = 'rgba(8, 6, 10, 0.8)';
     subCtx.fillRect(24, 24, 976, 144);
     subCtx.strokeStyle = role === 'santa' ? '#991111' : (role === 'elf' ? '#22aa44' : '#4499ff');
     subCtx.lineWidth = 4;
@@ -279,7 +272,7 @@ export function speakCharacter(role, text, worldAnchorPos = null) {
   }
 
   if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
+  window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = 'ru-RU';
 
@@ -289,11 +282,11 @@ export function speakCharacter(role, text, worldAnchorPos = null) {
   }
 
   if (role === 'santa') {
-    utter.pitch = 0.22; // Глубокий демонический бас
+    utter.pitch = 0.22;
     utter.rate = 0.78;
     playRealisticSFX('breath_rasp', 0.85);
   } else if (role === 'elf') {
-    utter.pitch = 1.65; // Высокий испуганный голос эльфа
+    utter.pitch = 1.65;
     utter.rate = 1.18;
   } else if (role === 'neighbor_woman') {
     utter.pitch = 1.32;
@@ -306,7 +299,7 @@ export function speakCharacter(role, text, worldAnchorPos = null) {
   window.speechSynthesis.speak(utter);
 }
 
-// ================= ПРОЦЕДУРНЫЕ PBR-ТЕКСТУРЫ ВЫСОКОЙ ЧЁТКОСТИ =================
+// ================= PBR-ТЕКСТУРЫ И ОСВЕЩЕНИЕ =================
 function createTexture(kind, rx = 1, ry = 1) {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -336,7 +329,7 @@ function createTexture(kind, rx = 1, ry = 1) {
     for (let y = 0; y < 512; y += 32) {
       ctx.fillRect(0, y, 512, 4);
       const off = (y / 32) % 2 === 0 ? 0 : 32;
-      for (let x = offsetOr(off); x < 512; x += 64) ctx.fillRect(x, y, 4, 32);
+      for (let x = off; x < 512; x += 64) ctx.fillRect(x, y, 4, 32);
     }
   } else if (kind === 'coat') {
     ctx.fillStyle = '#520808';
@@ -379,8 +372,6 @@ function createTexture(kind, rx = 1, ry = 1) {
   return tex;
 }
 
-function offsetOr(v) { return v; }
-
 const woodTex = createTexture('wood', 10, 10);
 const rustTex = createTexture('rust', 2, 2);
 const coatTex = createTexture('coat', 2, 2);
@@ -402,7 +393,6 @@ export const MATS = {
   asphalt: new THREE.MeshStandardMaterial({ color: 0x1e2126, roughness: 0.9 })
 };
 
-// ================= ОСВЕЩЕНИЕ ОСОБНЯКА, УЛИЧНЫЕ ФОНАРИ И ЧАСЫ =================
 const hemiLight = new THREE.HemisphereLight(0x526b9c, 0x2e1d14, 0.82);
 scene.add(hemiLight);
 
@@ -420,7 +410,6 @@ export const treeLight = new THREE.PointLight(0xffd277, 2.4, 12);
 treeLight.position.set(-2.5, 2.0, -5.5);
 scene.add(treeLight);
 
-// Тёплый свет люстр в большом доме
 export const chandelierLight1 = new THREE.PointLight(0xffe8c2, 3.0, 18);
 chandelierLight1.position.set(-1.5, 3.2, -3.5);
 scene.add(chandelierLight1);
@@ -466,6 +455,7 @@ export function updateWristWatch() {
   drawBar(90, 'СТРАХ', STATE.fear, '#ff2233');
   watchTex.needsUpdate = true;
 }
+// ================= БОЛЬШОЙ ОСОБНЯК, ДВЕРИ И ОКНА =================
 export const cageDoorGroup = new THREE.Group();
 export const gateGroup = { wireMesh: null, planksMesh: null, lockMesh: null, leftDoor: null, rightDoor: null };
 export let snowParticles = null;
@@ -547,6 +537,17 @@ export function buildInteractiveDoor(hingeX, z, width = 1.45, isHorizontal = tru
   return doorObj;
 }
 
+function createBreakableWindow(x, y, z, w, h, d) {
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), MATS.glass);
+  pane.position.set(x, y, z);
+  pane.userData = {
+    broken: false,
+    box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, y, z), new THREE.Vector3(w + 0.35, h, d + 0.35))
+  };
+  scene.add(pane);
+  STATE.breakables.push(pane);
+}
+
 export function buildWorld() {
   addSolidWall(0, -0.05, 0, 18, 0.1, 14, MATS.woodFloor, false);
   addSolidWall(0, 3.6, 0, 18, 0.16, 14, MATS.woodDark, false);
@@ -619,7 +620,6 @@ function buildSnowfall() {
 
 function buildStartingCage(cx, cy, cz) {
   const w = 1.7, h = 2.15, d = 1.7;
-  // Твёрдые стенки клетки
   STATE.wallsColliders.push(
     new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(cx, h / 2, cz - d / 2), new THREE.Vector3(w, h, 0.08)),
     new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(cx - w / 2, h / 2, cz), new THREE.Vector3(0.08, h, d)),
@@ -657,7 +657,6 @@ function buildStartingCage(cx, cy, cz) {
   cageDoorGroup.add(lockBox);
   scene.add(cageDoorGroup);
 
-  // Тумбочка прямо у передней решётки (легко дотянуться рукой сквозь прутья!)
   addSolidWall(cx + 0.35, 0.38, cz + 1.25, 0.65, 0.76, 0.62, MATS.woodDark, true);
   spawnGrabbable('candlestick', new THREE.Vector3(cx + 0.25, 0.86, cz + 1.12), 2.2, true);
 }
@@ -749,7 +748,6 @@ function buildFireplace(x, y, z) {
   scene.add(chimney, mantle, firebox, flame);
 }
 
-// Закрытая мастерская в правом крыле, где сидят говорящие эльфы (больше не стоят в коридоре!)
 function buildElvesWorkshop(x, y, z) {
   const elfCoat = new THREE.MeshStandardMaterial({ color: 0x197a2d, roughness: 0.7 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.6 });
@@ -798,7 +796,6 @@ function buildDiningTable(x, y, z) {
     scene.add(leg);
   }
 
-  // Все предметы строго на своих поверхностях
   spawnGrabbable('mandarin', new THREE.Vector3(x - 0.5, 0.88, z + 0.14), 0.2, false);
   spawnGrabbable('mandarin', new THREE.Vector3(x - 0.3, 0.88, z - 0.16), 0.2, false);
   spawnGrabbable('mandarin', new THREE.Vector3(x - 0.1, 0.88, z + 0.2), 0.2, false);
@@ -806,7 +803,7 @@ function buildDiningTable(x, y, z) {
   spawnGrabbable('chair', new THREE.Vector3(x - 1.35, 0.45, z), 4.5, true);
   spawnGrabbable('crowbar', new THREE.Vector3(7.6, 0.45, -2.5), 3.2, true);
   spawnGrabbable('pliers', new THREE.Vector3(-7.4, 0.85, 2.2), 1.1, false);
-  spawnGrabbable('darkRelic', new THREE.Vector3(7.8, 0.2, 5.8), 1.5, false); // Секретный артефакт в мастерской
+  spawnGrabbable('darkRelic', new THREE.Vector3(7.8, 0.2, 5.8), 1.5, false);
 }
 
 function buildHidingCloset(x, y, z) {
@@ -828,17 +825,13 @@ function buildHidingCloset(x, y, z) {
   );
 }
 
-// Плотно закрытый участок (x = -14..+14, z = -11..+14) + Соседняя улица с домами, машинами и людьми!
 function buildClosedYardAndNeighborsStreet() {
-  // Высокий глухой забор по всему периметру без щелей
   addSolidWall(0, 1.6, -11, 28.4, 3.2, 0.35, MATS.brick, true);
   addSolidWall(-14, 1.6, 1.5, 0.35, 3.2, 25.4, MATS.brick, true);
   addSolidWall(14, 1.6, 1.5, 0.35, 3.2, 25.4, MATS.brick, true);
-  // Южный забор с проёмом только под массивные ворота (x = -2..+2, z = 14)
   addSolidWall(-8.1, 1.6, 14, 12.2, 3.2, 0.35, MATS.brick, true);
   addSolidWall(8.1, 1.6, 14, 12.2, 3.2, 0.35, MATS.brick, true);
 
-  // Кованые ворота выхода (z = 14)
   gateGroup.leftDoor = new THREE.Mesh(new THREE.BoxGeometry(1.95, 2.8, 0.2), MATS.rustIron);
   gateGroup.leftDoor.position.set(-0.98, 1.4, 14);
   scene.add(gateGroup.leftDoor);
@@ -863,12 +856,10 @@ function buildClosedYardAndNeighborsStreet() {
   gateGroup.lockMesh.position.set(0, 0.85, 13.76);
   scene.add(gateGroup.lockMesh);
 
-  // === СОСЕДНЯЯ УЛИЦА ЗА ВОРОТАМИ (z = 15..36) С ДОМАМИ, МАШИНАМИ И ЛЮДЬМИ ===
   const road = new THREE.Mesh(new THREE.BoxGeometry(70, 0.05, 8.5), MATS.asphalt);
   road.position.set(0, -0.04, 19.5);
   scene.add(road);
 
-  // Соседние участки и коттеджи напротив и по бокам улицы (в окнах горит тёплый свет!)
   const neighborHouses = [
     { x: -13, z: 29, color: 0x3b4d63 },
     { x: 0, z: 30, color: 0x5c4738 },
@@ -900,11 +891,9 @@ function buildClosedYardAndNeighborsStreet() {
     scene.add(house);
   }
 
-  // Припаркованные автомобили на улице с включёнными фарами
   buildStreetCar(-5.5, 0, 18.2, 0x1e3b6e);
   buildStreetCar(6.8, 0, 20.8, 0x7a1c1c);
 
-  // Живые соседи на улице, к которым можно подбежать и попросить о помощи!
   spawnNeighborNPC(-4.2, 0, 17.5, 'neighbor_man', 'Эй, парень! Ты откуда выбежал?! Садись в машину, я вызываю полицию!');
   spawnNeighborNPC(5.5, 0, 22.0, 'neighbor_woman', 'Боже мой, ты весь дрожишь! Иди скорее в наш дом, мы в безопасности!');
 }
@@ -927,7 +916,6 @@ function buildStreetCar(x, y, z, colorHex) {
     car.add(w);
   }
 
-  // Светящиеся фары автомобиля
   const headMat = new THREE.MeshBasicMaterial({ color: 0xffffdd });
   for (const fz of [-0.55, 0.55]) {
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), headMat);
@@ -962,17 +950,6 @@ function spawnNeighborNPC(x, y, z, role, phrase) {
     isRescuer: true
   });
 }
-function createBreakableWindow(x, y, z, w, h, d) {
-  const pane = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), MATS.glass);
-  pane.position.set(x, y, z);
-  pane.userData = {
-    broken: false,
-    box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, y, z), new THREE.Vector3(w + 0.35, h, d + 0.35))
-  };
-  scene.add(pane);
-  STATE.breakables.push(pane);
-}
-
 // ================= ДЕТАЛИЗИРОВАННЫЕ 3D-МОДЕЛИ ПРЕДМЕТОВ =================
 export function spawnGrabbable(kind, pos, mass = 1.0, heavy = false) {
   const group = new THREE.Group();
@@ -1079,7 +1056,7 @@ export function spawnGrabbable(kind, pos, mass = 1.0, heavy = false) {
   return group;
 }
 
-// ================= ПСИХОЛОГИЧЕСКИЙ ХОРРОР-ДЕД МОРОЗ (БЕЗ КЛОУНАДЫ) =================
+// ================= ПСИХОЛОГИЧЕСКИЙ ХОРРОР-ДЕД МОРОЗ =================
 export const santa = {
   root: new THREE.Group(),
   torso: new THREE.Group(),
@@ -1100,18 +1077,16 @@ export const santa = {
   blinkTimer: 2.5,
   eyeLookTimer: 1.2,
   eyeLookTarget: new THREE.Vector2(0, 0),
-  headTiltTarget: 0,
   speakMouthOpen: 0,
   stepSoundTimer: 0,
-  // Маршрут караульного вокруг клетки и через широкую центральную арку (x=0, z=0.5)
   waypoints: [
-    new THREE.Vector3(-4.6, 0, -4.2), // Прямо перед клеткой (видит, как игрок выбирается!)
-    new THREE.Vector3(-2.5, 0, -3.5), // У ёлки
-    new THREE.Vector3(3.2, 0, -4.8),  // У камина
-    new THREE.Vector3(0.0, 0, -1.2),  // Перед аркой
-    new THREE.Vector3(0.0, 0, 2.5),   // В холле
-    new THREE.Vector3(-4.5, 0, 3.8),  // Около шкафа
-    new THREE.Vector3(0.0, 0, 2.5),   // Обратно к арке
+    new THREE.Vector3(-4.6, 0, -4.2),
+    new THREE.Vector3(-2.5, 0, -3.5),
+    new THREE.Vector3(3.2, 0, -4.8),
+    new THREE.Vector3(0.0, 0, -1.2),
+    new THREE.Vector3(0.0, 0, 2.5),
+    new THREE.Vector3(-4.5, 0, 3.8),
+    new THREE.Vector3(0.0, 0, 2.5),
     new THREE.Vector3(0.0, 0, -1.2)
   ],
   wpIndex: 0,
@@ -1121,6 +1096,184 @@ export const santa = {
   monsterStage: 0,
   monsterTimer: 0
 };
+
+export function buildEvilSanta() {
+  const furMat = new THREE.MeshStandardMaterial({ color: 0xbcb6ad, roughness: 0.96 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0x8f5246, roughness: 0.68 });
+  const socketMat = new THREE.MeshBasicMaterial({ color: 0x090404 });
+  const scleraMat = new THREE.MeshBasicMaterial({ color: 0xd9e8c8 });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x020202 });
+  const toothMat = new THREE.MeshStandardMaterial({ color: 0xc9b689, roughness: 0.35 });
+  const gloveMat = new THREE.MeshStandardMaterial({ color: 0xcfcfcf, roughness: 0.75 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x0d0d0d, roughness: 0.42 });
+
+  const makeLeg = (xOff) => {
+    const g = new THREE.Group();
+    g.position.set(xOff, 0.88, 0);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.54, 12), MATS.santaCoat);
+    thigh.position.y = -0.25;
+    const bootCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 12), furMat);
+    bootCuff.position.y = -0.52;
+    const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.155, 0.36, 12), bootMat);
+    boot.position.y = -0.7;
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.32), bootMat);
+    foot.position.set(0, -0.83, 0.07);
+    g.add(thigh, bootCuff, boot, foot);
+    return g;
+  };
+  santa.leftLeg = makeLeg(-0.21);
+  santa.rightLeg = makeLeg(0.21);
+  santa.root.add(santa.leftLeg, santa.rightLeg);
+
+  santa.torso.position.set(0, 0.88, 0);
+  santa.coatMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 1.0, 16), MATS.santaCoat);
+  santa.coatMesh.position.y = 0.48;
+  santa.coatMesh.castShadow = true;
+
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.075, 10, 18), furMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 0.96;
+
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.37, 0.13, 16), bootMat);
+  belt.position.y = 0.36;
+
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.05), MATS.goldBell);
+  buckle.position.set(0, 0.36, 0.35);
+
+  const furStrip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.96, 0.09), furMat);
+  furStrip.position.set(0, 0.48, 0.34);
+  santa.torso.add(santa.coatMesh, collar, belt, buckle, furStrip);
+
+  santa.headGroup.position.set(0, 1.1, 0.07);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.215, 20, 20), skinMat);
+  skull.scale.set(0.9, 1.16, 0.98);
+  santa.headGroup.add(skull);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 12), skinMat);
+  nose.scale.set(0.88, 1.18, 1.28);
+  nose.position.set(0, 0.005, 0.215);
+  santa.headGroup.add(nose);
+
+  for (const bx of [-0.07, 0.07]) {
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.028, 0.035), furMat);
+    brow.position.set(bx, 0.078, 0.195);
+    brow.rotation.z = bx < 0 ? -0.42 : 0.42;
+    santa.headGroup.add(brow);
+  }
+
+  const makeEye = (ex) => {
+    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), socketMat);
+    socket.position.set(ex, 0.042, 0.175);
+
+    const eyePivot = new THREE.Group();
+    eyePivot.position.set(ex, 0.042, 0.186);
+    const eyeball = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 12), scleraMat);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 10), pupilMat);
+    pupil.position.z = 0.022;
+    eyePivot.add(eyeball, pupil);
+
+    const eyelid = new THREE.Mesh(
+      new THREE.SphereGeometry(0.028, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+      skinMat
+    );
+    eyelid.position.set(ex, 0.042, 0.186);
+    eyelid.rotation.x = -Math.PI / 2;
+    santa.headGroup.add(socket, eyePivot, eyelid);
+    return { eyePivot, eyelid };
+  };
+
+  const leftEyeObj = makeEye(-0.068);
+  const rightEyeObj = makeEye(0.068);
+  santa.eyeL = leftEyeObj.eyePivot;
+  santa.eyelidL = leftEyeObj.eyelid;
+  santa.eyeR = rightEyeObj.eyePivot;
+  santa.eyelidR = rightEyeObj.eyelid;
+
+  const glassFrameMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.9, roughness: 0.25 });
+  const lensMat = new THREE.MeshPhysicalMaterial({ color: 0xddeeff, transparent: true, opacity: 0.3, roughness: 0.05 });
+  for (const ex of [-0.068, 0.068]) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.005, 8, 18), glassFrameMat);
+    rim.position.set(ex, 0.04, 0.214);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.044, 16), lensMat);
+    lens.position.set(ex, 0.04, 0.213);
+    santa.headGroup.add(rim, lens);
+  }
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.006, 0.006), glassFrameMat);
+  bridge.position.set(0, 0.042, 0.216);
+  santa.headGroup.add(bridge);
+
+  const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.05), furMat);
+  mustache.position.set(0, -0.028, 0.205);
+  santa.headGroup.add(mustache);
+
+  for (let t = -4; t <= 4; t++) {
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.036, 5), toothMat);
+    tooth.rotation.x = Math.PI;
+    tooth.position.set(t * 0.018, -0.052, 0.195);
+    santa.headGroup.add(tooth);
+  }
+
+  santa.jaw = new THREE.Group();
+  santa.jaw.position.set(0, -0.065, 0.05);
+  const chin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.14), skinMat);
+  chin.position.set(0, -0.02, 0.1);
+  santa.jaw.add(chin);
+
+  for (let t = -4; t <= 4; t++) {
+    const bTooth = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.034, 5), toothMat);
+    bTooth.position.set(t * 0.017, 0.015, 0.145);
+    santa.jaw.add(bTooth);
+  }
+
+  const beard = new THREE.Mesh(new THREE.ConeGeometry(0.23, 0.5, 14), furMat);
+  beard.rotation.x = Math.PI;
+  beard.position.set(0, -0.24, 0.11);
+  santa.jaw.add(beard);
+  santa.headGroup.add(santa.jaw);
+
+  const hatBase = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.048, 10, 18), furMat);
+  hatBase.rotation.x = Math.PI / 2;
+  hatBase.position.y = 0.145;
+  const hatCone = new THREE.Mesh(new THREE.ConeGeometry(0.205, 0.52, 14), MATS.santaCoat);
+  hatCone.position.set(-0.05, 0.36, -0.04);
+  hatCone.rotation.z = 0.28;
+  const pompom = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), furMat);
+  pompom.position.set(-0.18, 0.58, -0.06);
+  santa.headGroup.add(hatBase, hatCone, pompom);
+  santa.torso.add(santa.headGroup);
+
+  const makeArm = (xOff) => {
+    const g = new THREE.Group();
+    g.position.set(xOff, 0.9, 0);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.125, 0.68, 12), MATS.santaCoat);
+    sleeve.position.y = -0.31;
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.085, 12), furMat);
+    cuff.position.y = -0.64;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 12), gloveMat);
+    hand.scale.set(0.9, 1.15, 0.8);
+    hand.position.y = -0.75;
+
+    const claws = new THREE.Group();
+    claws.position.y = -0.8;
+    claws.visible = false;
+    for (let c = -1; c <= 1; c++) {
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.24, 6), MATS.monsterSkin);
+      claw.rotation.x = Math.PI;
+      claw.position.set(c * 0.032, -0.1, 0);
+      claws.add(claw);
+    }
+    g.add(sleeve, cuff, hand, claws);
+    g.userData = { claws };
+    return g;
+  };
+  santa.leftArm = makeArm(-0.38);
+  santa.rightArm = makeArm(0.38);
+  santa.torso.add(santa.leftArm, santa.rightArm);
+
+  santa.root.add(santa.torso);
+  santa.root.position.set(0, 0, 9.5);
+  scene.add(santa.root);
+}
 function santaCanStepTo(nextPos) {
   for (const door of STATE.doors) {
     if (!door.isOpen && door.handleWorld.distanceTo(nextPos) < 1.8) {
@@ -1213,11 +1366,11 @@ function updateSantaEyesAndBlink(dt, playerPos, canSeePlayer) {
     santa.eyeR.rotation.copy(santa.eyeL.rotation);
   }
 }
+
 export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
   santa.animTime += dt;
   updateSantaEyesAndBlink(dt, playerPos, santa.state === 'chase');
 
-  // === ПРЕДЫСТОРИЯ ОТ 3-ГО ЛИЦА ===
   if (STATE.mode === 'intro_cutscene') {
     STATE.introTimer += dt;
     const t = Math.min(1, STATE.introTimer / 7.5);
@@ -1254,7 +1407,6 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
     return;
   }
 
-  // === УНОС ИГРОКА НА ПЛЕЧЕ ОБРАТНО В КЛЕТКУ (1..5 ПОИМКИ) ===
   if (STATE.mode === 'carried_to_cage') {
     const cageFront = new THREE.Vector3(-5.2, 0, -4.4);
     const stepTarget = getSafeNextWaypoint(santa.root.position, cageFront);
@@ -1288,7 +1440,6 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
     return;
   }
 
-  // === СЕКРЕТНАЯ КОНЦОВКА: ПОЖИРАЕТ ЭЛЬФОВ, ЧЕРНЕЕТ, УДЛИНЯЕТСЯ И УХОДИТ В ГОРОД ===
   if (STATE.mode === 'ending_monster') {
     santa.monsterTimer += dt;
     if (santa.monsterStage === 0) {
@@ -1368,7 +1519,6 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
   const desiredTilt = santa.state === 'chase' ? 0.28 : (santa.state === 'stalk_corner' ? -0.35 : 0.08);
   santa.headGroup.rotation.z = THREE.MathUtils.lerp(santa.headGroup.rotation.z, desiredTilt, dt * 3.5);
   santa.headGroup.rotation.x = THREE.MathUtils.lerp(santa.headGroup.rotation.x, 0.15, dt * 4);
-
   const targetJaw = santa.speakMouthOpen > 0 ? Math.abs(Math.sin(santa.animTime * 14)) * 0.42 : 0.04;
   santa.jaw.rotation.x = THREE.MathUtils.lerp(santa.jaw.rotation.x, targetJaw, dt * 16);
   if (santa.speakMouthOpen > 0) santa.speakMouthOpen -= dt;
@@ -1377,98 +1527,6 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
   const toPlayer = new THREE.Vector3().subVectors(playerPos, santa.root.position);
   const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(santa.root.quaternion);
   const angleToPlayer = forward.angleTo(toPlayer.clone().setY(0).normalize());
-export function buildEvilSanta() {
-  const furMat = new THREE.MeshStandardMaterial({ color: 0xbcb6ad, roughness: 0.96 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0x8f5246, roughness: 0.68 });
-  const socketMat = new THREE.MeshBasicMaterial({ color: 0x090404 });
-  const scleraMat = new THREE.MeshBasicMaterial({ color: 0xd9e8c8 });
-  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x020202 });
-  const toothMat = new THREE.MeshStandardMaterial({ color: 0xc9b689, roughness: 0.35 });
-  const gloveMat = new THREE.MeshStandardMaterial({ color: 0xcfcfcf, roughness: 0.75 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: 0x0d0d0d, roughness: 0.42 });
-
-  const makeLeg = (xOff) => {
-    const g = new THREE.Group();
-    g.position.set(xOff, 0.88, 0);
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.54, 12), MATS.santaCoat);
-    thigh.position.y = -0.25;
-    const bootCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 12), furMat);
-    bootCuff.position.y = -0.52;
-    const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.155, 0.36, 12), bootMat);
-    boot.position.y = -0.7;
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.32), bootMat);
-    foot.position.set(0, -0.83, 0.07);
-    g.add(thigh, bootCuff, boot, foot);
-    return g;
-  };
-  santa.leftLeg = makeLeg(-0.21);
-  santa.rightLeg = makeLeg(0.21);
-  santa.root.add(santa.leftLeg, santa.rightLeg);
-
-  santa.torso.position.set(0, 0.88, 0);
-  santa.coatMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 1.0, 16), MATS.santaCoat);
-  santa.coatMesh.position.y = 0.48;
-  santa.coatMesh.castShadow = true;
-
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.075, 10, 18), furMat);
-  collar.rotation.x = Math.PI / 2;
-  collar.position.y = 0.96;
-
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.37, 0.13, 16), bootMat);
-  belt.position.y = 0.36;
-
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.05), MATS.goldBell);
-  buckle.position.set(0, 0.36, 0.35);
-
-  const furStrip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.96, 0.09), furMat);
-  furStrip.position.set(0, 0.48, 0.34);
-  santa.torso.add(santa.coatMesh, collar, belt, buckle, furStrip);
-
-  // Голова с глубокими тёмными глазницами, бегающими глазами и морганием
-  santa.headGroup.position.set(0, 1.1, 0.07);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.215, 20, 20), skinMat);
-  skull.scale.set(0.9, 1.16, 0.98);
-  santa.headGroup.add(skull);
-
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 12), skinMat);
-  nose.scale.set(0.88, 1.18, 1.28);
-  nose.position.set(0, 0.005, 0.215);
-  santa.headGroup.add(nose);
-
-  for (const bx of [-0.07, 0.07]) {
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.028, 0.035), furMat);
-    brow.position.set(bx, 0.078, 0.195);
-    brow.rotation.z = bx < 0 ? -0.42 : 0.42;
-    santa.headGroup.add(brow);
-  }
-
-  const makeEye = (ex) => {
-    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), socketMat);
-    socket.position.set(ex, 0.042, 0.175);
-
-    const eyePivot = new THREE.Group();
-    eyePivot.position.set(ex, 0.042, 0.186);
-    const eyeball = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 12), scleraMat);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 10), pupilMat);
-    pupil.position.z = 0.022;
-    eyePivot.add(eyeball, pupil);
-
-    const eyelid = new THREE.Mesh(
-      new THREE.SphereGeometry(0.028, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-      skinMat
-    );
-    eyelid.position.set(ex, 0.042, 0.186);
-    eyelid.rotation.x = -Math.PI / 2;
-    santa.headGroup.add(socket, eyePivot, eyelid);
-    return { eyePivot, eyelid };
-  };
-
-  const leftEyeObj = makeEye(-0.068);
-  const rightEyeObj = makeEye(0.068);
-  santa.eyeL = leftEyeObj.eyePivot;
-  santa.eyelidL = leftEyeObj.eyelid;
-  santa.eyeR = rightEyeObj.eyePivot;
-  santa.eyelidR = rightEyeObj.eyelid;
 
   const canSeePlayer = !STATE.inCage && !isPlayerHidden && distToPlayer < 13.0 && angleToPlayer < 1.25;
   const heardRecentNoise = !STATE.inCage && STATE.lastNoisePos && (performance.now() - STATE.lastNoiseTime < 3500) &&
@@ -1576,7 +1634,7 @@ export function buildEvilSanta() {
     santa.heldItem.position.copy(handWorldPos);
   }
 }
-// ================= ДЕТАЛИЗИРОВАННЫЕ 3D-РУКИ, ДВЕРИ И ФИЗИКА ИГРОКА =================
+// ================= 3D-РУКИ ИГРОКА, ДВЕРИ И ФИЗИКА =================
 export const controllers = [];
 export const handMeshes = [];
 const heldByHand = [null, null];
@@ -1769,7 +1827,6 @@ export function updateHandsAndPhysics(dt) {
       item.position.lerp(curPos, Math.min(1, dt * lag));
       item.quaternion.slerp(ctrl.getWorldQuaternion(new THREE.Quaternion()), Math.min(1, dt * lag));
 
-      // Удар тяжёлым канделябром по замку клетки (-5.25, 1.0, -4.35)
       if (STATE.inCage && !STATE.cageBroken) {
         const lockWorld = new THREE.Vector3(-5.25, 1.0, -4.35);
         if (item.position.distanceTo(lockWorld) < 0.55 && item.userData.heavy) {
@@ -1817,7 +1874,6 @@ export function updateHandsAndPhysics(dt) {
     }
   }
 
-  // Плавное движение стиками (поддержка левого и правого стика + лёгкий бег взмахами или нажатием стика)
   if (session && session.inputSources) {
     let moveX = 0;
     let moveY = 0;
@@ -1855,7 +1911,6 @@ export function updateHandsAndPhysics(dt) {
 
       const tryX = playerRig.position.clone().add(new THREE.Vector3(moveVec.x, 0, 0));
       if (!checkPlayerBlocked(tryX)) playerRig.position.x = tryX.x;
-
       const tryZ = playerRig.position.clone().add(new THREE.Vector3(0, 0, moveVec.z));
       if (!checkPlayerBlocked(tryZ)) playerRig.position.z = tryZ.z;
 
@@ -1944,7 +1999,7 @@ function checkPlayerBlocked(pos) {
   }
   return false;
 }
-// ================= ДИАЛОГИ С ЭЛЬФАМИ И СОСЕДЯМИ + ГЛАВНЫЙ ЦИКЛ =================
+// ================= ДИАЛОГИ И ГЛАВНЫЙ ЦИКЛ =================
 const ambientSantaPhrases = [
   'Где же ты прячешься... ёлке не хватает главного украшения...',
   'Слышу, как стучит твоё маленькое сердце...',
@@ -2015,15 +2070,14 @@ renderer.setAnimationLoop(() => {
           const session = renderer.xr.getSession();
           if (session) {
             for (const src of session.inputSources) {
-              if (src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0]) {
-                src.gamepad.hapticActuators[0].pulse(0.65, 65);
+              if (src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators.at(0)) {
+                src.gamepad.hapticActuators.at(0).pulse(0.65, 65);
               }
             }
           }
         }
       }
 
-      // Живые диалоги с эльфами в закрытой мастерской и с соседями на улице
       for (const npc of STATE.npcs) {
         if (npc.cooldown > 0) npc.cooldown -= dt;
         const dNpc = npc.pos.distanceTo(playerRig.position);
@@ -2045,7 +2099,6 @@ renderer.setAnimationLoop(() => {
         }
       }
 
-      // Открытие ворот после выполнения всех 3 этапов побега
       if (STATE.gateWireCut && STATE.gatePlanksRemoved && STATE.gateUnlocked) {
         gateGroup.leftDoor.rotation.y = THREE.MathUtils.lerp(gateGroup.leftDoor.rotation.y, 1.4, dt * 3);
         gateGroup.rightDoor.rotation.y = THREE.MathUtils.lerp(gateGroup.rightDoor.rotation.y, -1.4, dt * 3);
