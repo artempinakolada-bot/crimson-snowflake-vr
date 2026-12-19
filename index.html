@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Crimson Snowflake — VR Horror</title>
+  <title>Crimson Snowflake — VR Action Horror</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -19,7 +19,7 @@
     #warning-screen {
       position: fixed;
       inset: 0;
-      background: radial-gradient(circle at center, #240404 0%, #020000 100%);
+      background: radial-gradient(circle at center, #290404 0%, #020000 100%);
       z-index: 9999;
       display: flex;
       flex-direction: column;
@@ -29,23 +29,23 @@
       padding: 24px;
     }
     .warn-box {
-      max-width: 560px;
-      border: 2px solid #990000;
-      background: rgba(14, 3, 3, 0.94);
-      padding: 26px;
-      border-radius: 12px;
-      box-shadow: 0 0 60px rgba(200, 0, 0, 0.4);
+      max-width: 580px;
+      border: 2px solid #a80000;
+      background: rgba(12, 3, 3, 0.95);
+      padding: 28px;
+      border-radius: 14px;
+      box-shadow: 0 0 70px rgba(210, 0, 0, 0.45);
     }
     h1 {
       color: #ff2626;
-      font-size: 22px;
+      font-size: 23px;
       letter-spacing: 2px;
       margin-bottom: 12px;
       text-transform: uppercase;
     }
     p {
       font-size: 14px;
-      line-height: 1.5;
+      line-height: 1.55;
       color: #d6c5c5;
       margin-bottom: 14px;
     }
@@ -53,17 +53,17 @@
       background: #8f0000;
       color: #fff;
       border: 1px solid #ff4d4d;
-      padding: 13px 24px;
+      padding: 13px 26px;
       font-size: 15px;
       font-weight: 700;
       border-radius: 8px;
       cursor: pointer;
     }
-    #vr-btn-container { margin-top: 14px; min-height: 50px; }
+    #vr-btn-container { margin-top: 16px; min-height: 52px; }
     #vr-btn-container button {
       position: static !important;
       width: auto !important;
-      padding: 13px 28px !important;
+      padding: 14px 30px !important;
       background: #145a1e !important;
       border: 2px solid #4dff6b !important;
       font-size: 17px !important;
@@ -96,22 +96,22 @@
     <div class="warn-box">
       <h1>⚠️ CRIMSON SNOWFLAKE — ПРЕДУПРЕЖДЕНИЕ</h1>
       <p>
-        Эта VR-игра содержит <b>резкие скримеры, преследование, громкие звуки и темноту</b>.
-        Убедитесь, что вокруг достаточно свободного места — вам придётся приседать, уворачиваться и двигать руками для бега.
+        Психологический VR-хоррор: <b>преследование, похищения, скримеры, клаустрофобия и жуткие трансформации</b>.
+        Убедитесь, что вокруг вас достаточно места — вам придётся приседать, открывать двери, отбиваться предметами и бегать руками.
       </p>
-      <button id="accept-btn">1. Я ГОТОВ (ЗАКРЫТЬ ОКНО)</button>
+      <button id="accept-btn">ПОДТВЕРДИТЬ И ЗАКРЫТЬ</button>
       <div id="vr-btn-container"></div>
-      <div id="err-log">Загрузка движка...</div>
+      <div id="err-log">Загрузка ресурсов...</div>
     </div>
   </div>
   <script type="module">
     const logEl = document.getElementById('err-log');
     try {
-      await import('./game.js?v=2');
+      await import('./game.js?v=10');
       logEl.style.color = '#6bff8a';
-      logEl.textContent = 'Движок загружен! Нажми кнопку ENTER VR выше.';
+      logEl.textContent = 'Готово! Наденьте Meta Quest 3S и нажмите зелёную кнопку ENTER VR.';
     } catch (err) {
-      logEl.textContent = 'Ошибка: ' + err.message;
+      logEl.textContent = 'Ошибка загрузки: ' + err.message;
     }
   </script>
 </body>
