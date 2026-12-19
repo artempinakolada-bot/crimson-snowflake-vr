@@ -1213,6 +1213,170 @@ function updateSantaEyesAndBlink(dt, playerPos, canSeePlayer) {
     santa.eyeR.rotation.copy(santa.eyeL.rotation);
   }
 }
+export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
+  santa.animTime += dt;
+  updateSantaEyesAndBlink(dt, playerPos, santa.state === 'chase');
+
+  // === ПРЕДЫСТОРИЯ ОТ 3-ГО ЛИЦА ===
+  if (STATE.mode === 'intro_cutscene') {
+    STATE.introTimer += dt;
+    const t = Math.min(1, STATE.introTimer / 7.5);
+    const endPos = new THREE.Vector3(-5.2, 0, -4.5);
+    const curCutPos = getSafeNextWaypoint(santa.root.position, endPos);
+    santa.root.position.lerp(curCutPos, dt * 1.1);
+    santa.root.lookAt(-6.8, 0, -5.2);
+
+    playerRig.position.set(
+      THREE.MathUtils.lerp(1.5, -3.5, t),
+      1.6,
+      THREE.MathUtils.lerp(9.2, -3.2, t)
+    );
+    camera.lookAt(santa.root.position.x, 1.35, santa.root.position.z);
+
+    const stride = santa.animTime * 5.2;
+    santa.leftLeg.rotation.x = Math.sin(stride) * 0.42;
+    santa.rightLeg.rotation.x = -Math.sin(stride) * 0.42;
+    santa.rightArm.rotation.x = -2.1;
+
+    if (STATE.introTimer > 0.8 && STATE.introTimer < 1.1) {
+      speakFn('santa', 'Тише... не кричи. Скоро ты станешь самым лучшим подарком под моей ёлкой.', santa.root.position);
+    }
+    if (STATE.introTimer >= 7.8) {
+      playerRig.position.set(-6.8, 0, -5.2);
+      STATE.mode = 'gameplay';
+      STATE.inCage = true;
+      STATE.cageBroken = false;
+      cageDoorGroup.rotation.y = 0;
+      santa.rightArm.rotation.x = 0;
+      santa.root.position.set(-4.6, 0, -4.2);
+      speakFn('santa', 'Сиди в клетке. Я буду рядом... и я слышу каждый твой вздох.', santa.root.position);
+    }
+    return;
+  }
+
+  // === УНОС ИГРОКА НА ПЛЕЧЕ ОБРАТНО В КЛЕТКУ (1..5 ПОИМКИ) ===
+  if (STATE.mode === 'carried_to_cage') {
+    const cageFront = new THREE.Vector3(-5.2, 0, -4.4);
+    const stepTarget = getSafeNextWaypoint(santa.root.position, cageFront);
+    const dir = new THREE.Vector3().subVectors(stepTarget, santa.root.position).setY(0);
+
+    const shoulderPos = new THREE.Vector3(0.4, 1.5, -0.15);
+    santa.root.localToWorld(shoulderPos);
+    playerRig.position.set(shoulderPos.x, shoulderPos.y - 1.35 + Math.sin(santa.animTime * 7) * 0.05, shoulderPos.z);
+
+    santa.rightArm.rotation.x = -2.25;
+    santa.torso.rotation.x = 0.28;
+
+    if (dir.length() > 0.45) {
+      dir.normalize();
+      santa.root.position.addScaledVector(dir, 2.2 * dt);
+      santa.root.rotation.y = Math.atan2(dir.x, dir.z);
+      const stride = santa.animTime * 6.5;
+      santa.leftLeg.rotation.x = Math.sin(stride) * 0.48;
+      santa.rightLeg.rotation.x = -Math.sin(stride) * 0.48;
+    } else {
+      playerRig.position.set(-6.8, 0, -5.2);
+      STATE.inCage = true;
+      STATE.cageBroken = false;
+      cageDoorGroup.rotation.y = 0;
+      santa.rightArm.rotation.x = 0;
+      STATE.mode = 'gameplay';
+      santa.state = 'patrol';
+      playRealisticSFX('metal_clang', 0.9);
+      speakFn('santa', 'Попался... ещё одна попытка — и я заколочу тебя в коробку навсегда.', santa.root.position);
+    }
+    return;
+  }
+
+  // === СЕКРЕТНАЯ КОНЦОВКА: ПОЖИРАЕТ ЭЛЬФОВ, ЧЕРНЕЕТ, УДЛИНЯЕТСЯ И УХОДИТ В ГОРОД ===
+  if (STATE.mode === 'ending_monster') {
+    santa.monsterTimer += dt;
+    if (santa.monsterStage === 0) {
+      const elfTarget = new THREE.Vector3(6.5, 0, 4.0);
+      const step = getSafeNextWaypoint(santa.root.position, elfTarget);
+      const d = new THREE.Vector3().subVectors(step, santa.root.position).setY(0);
+      if (d.length() > 0.45) {
+        d.normalize();
+        santa.root.position.addScaledVector(d, 2.3 * dt);
+        santa.root.rotation.y = Math.atan2(d.x, d.z);
+      } else {
+        santa.monsterStage = 1;
+        santa.monsterTimer = 0;
+        speakFn('santa', 'Время ужина... маленькие помощники больше не нужны...', santa.root.position);
+      }
+    } else if (santa.monsterStage === 1) {
+      santa.jaw.rotation.x = Math.abs(Math.sin(santa.animTime * 16)) * 0.65;
+      if (Math.random() < dt * 2.5) playRealisticSFX('glass', 0.8);
+      elvesGroup.forEach((elf, idx) => {
+        if (santa.monsterTimer > idx * 1.2) elf.visible = false;
+      });
+
+      const grow = Math.min(1, santa.monsterTimer / 5.0);
+      santa.coatMesh.material = MATS.monsterSkin;
+      santa.root.scale.set(1 + grow * 0.25, 1 + grow * 0.85, 1 + grow * 0.25);
+      santa.leftArm.scale.set(0.85, 1 + grow * 1.4, 0.85);
+      santa.rightArm.scale.set(0.85, 1 + grow * 1.4, 0.85);
+      santa.leftLeg.scale.set(0.85, 1 + grow * 0.9, 0.85);
+      santa.rightLeg.scale.set(0.85, 1 + grow * 0.9, 0.85);
+      santa.leftArm.userData.claws.visible = true;
+      santa.rightArm.userData.claws.visible = true;
+
+      if (santa.monsterTimer > 5.5) santa.monsterStage = 2;
+    } else if (santa.monsterStage === 2) {
+      const outStep = getSafeNextWaypoint(santa.root.position, new THREE.Vector3(0, 0, 22));
+      const d = new THREE.Vector3().subVectors(outStep, santa.root.position).setY(0).normalize();
+      santa.root.position.addScaledVector(d, 3.0 * dt);
+      santa.root.rotation.y = Math.atan2(d.x, d.z);
+      const stride = santa.animTime * 4.5;
+      santa.leftLeg.rotation.x = Math.sin(stride) * 0.6;
+      santa.rightLeg.rotation.x = -Math.sin(stride) * 0.6;
+      santa.leftArm.rotation.x = -Math.sin(stride) * 0.8;
+      santa.rightArm.rotation.x = Math.sin(stride) * 0.8;
+    }
+    return;
+  }
+
+  if (STATE.mode !== 'gameplay') return;
+
+  if (santa.attackCooldown > 0) santa.attackCooldown -= dt;
+  if (santa.scareCooldown > 0) santa.scareCooldown -= dt;
+
+  if (!STATE.santaAway) {
+    santa.flightCycleTimer -= dt;
+    if (santa.flightCycleTimer <= 0 && santa.state === 'patrol') {
+      santa.state = 'fly_away';
+      STATE.santaAway = true;
+      STATE.santaAwayTimer = 1200;
+      speakFn('santa', 'Я улетаю ловить других детей... не пытайся сбежать, я всё равно найду тебя.', santa.root.position);
+      emitNoise(santa.root.position, 0.9, 'bell');
+    }
+  } else {
+    STATE.santaAwayTimer -= dt;
+    santa.root.position.y += dt * 4.0;
+    const loudAlert = STATE.lastNoiseLevel >= 0.95 && (performance.now() - STATE.lastNoiseTime < 1500);
+    if (STATE.santaAwayTimer <= 0 || loudAlert) {
+      STATE.santaAway = false;
+      santa.flightCycleTimer = 180;
+      santa.root.position.set(0, 0, 8.2);
+      santa.state = 'patrol';
+      emitNoise(santa.root.position, 1.0, 'wood_step');
+      speakFn('santa', loudAlert ? 'Я слышал звон разбитого стекла... Я вернулся!' : 'Я привёз новых детей. Пора проверить, на месте ли ты.', santa.root.position);
+    }
+    return;
+  }
+
+  const desiredTilt = santa.state === 'chase' ? 0.28 : (santa.state === 'stalk_corner' ? -0.35 : 0.08);
+  santa.headGroup.rotation.z = THREE.MathUtils.lerp(santa.headGroup.rotation.z, desiredTilt, dt * 3.5);
+  santa.headGroup.rotation.x = THREE.MathUtils.lerp(santa.headGroup.rotation.x, 0.15, dt * 4);
+
+  const targetJaw = santa.speakMouthOpen > 0 ? Math.abs(Math.sin(santa.animTime * 14)) * 0.42 : 0.04;
+  santa.jaw.rotation.x = THREE.MathUtils.lerp(santa.jaw.rotation.x, targetJaw, dt * 16);
+  if (santa.speakMouthOpen > 0) santa.speakMouthOpen -= dt;
+
+  const distToPlayer = santa.root.position.distanceTo(playerPos);
+  const toPlayer = new THREE.Vector3().subVectors(playerPos, santa.root.position);
+  const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(santa.root.quaternion);
+  const angleToPlayer = forward.angleTo(toPlayer.clone().setY(0).normalize());
 export function buildEvilSanta() {
   const furMat = new THREE.MeshStandardMaterial({ color: 0xbcb6ad, roughness: 0.96 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0x8f5246, roughness: 0.68 });
