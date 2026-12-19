@@ -32,45 +32,63 @@
       max-width: 560px;
       border: 2px solid #990000;
       background: rgba(14, 3, 3, 0.94);
-      padding: 28px;
+      padding: 26px;
       border-radius: 12px;
       box-shadow: 0 0 60px rgba(200, 0, 0, 0.4);
     }
     h1 {
       color: #ff2626;
-      font-size: 25px;
+      font-size: 22px;
       letter-spacing: 2px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       text-transform: uppercase;
     }
     p {
-      font-size: 15px;
-      line-height: 1.55;
+      font-size: 14px;
+      line-height: 1.5;
       color: #d6c5c5;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
     button {
       background: #8f0000;
       color: #fff;
       border: 1px solid #ff4d4d;
-      padding: 14px 28px;
-      font-size: 16px;
+      padding: 13px 24px;
+      font-size: 15px;
       font-weight: 700;
       border-radius: 8px;
       cursor: pointer;
-      letter-spacing: 1px;
-      transition: 0.2s;
     }
-    button:hover { background: #bd0000; transform: scale(1.03); }
-    #vr-btn-container { margin-top: 16px; }
+    #vr-btn-container { margin-top: 14px; min-height: 50px; }
+    #vr-btn-container button {
+      position: static !important;
+      width: auto !important;
+      padding: 13px 28px !important;
+      background: #145a1e !important;
+      border: 2px solid #4dff6b !important;
+      font-size: 17px !important;
+      opacity: 1 !important;
+    }
+    #err-log {
+      margin-top: 12px;
+      color: #ff7777;
+      font-size: 13px;
+      font-family: monospace;
+      word-break: break-word;
+    }
   </style>
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://jsdelivr.net",
-        "three/addons/": "https://jsdelivr.net"
+  <script>
+    const im = document.createElement('script');
+    im.type = 'importmap';
+    const p1 = 'https://cdn.jsdelivr.';
+    const p2 = 'net/npm/three@0.160.0/';
+    im.textContent = JSON.stringify({
+      imports: {
+        'three': p1 + p2 + 'build/three.module.js',
+        'three/addons/': p1 + p2 + 'examples/jsm/'
       }
-    }
+    });
+    document.head.appendChild(im);
   </script>
 </head>
 <body>
@@ -78,17 +96,23 @@
     <div class="warn-box">
       <h1>⚠️ CRIMSON SNOWFLAKE — ПРЕДУПРЕЖДЕНИЕ</h1>
       <p>
-        Эта VR-игра содержит <b>резкие скримеры, преследование, громкие звуки, темноту и пугающую мимику</b>.
-        Перед входом в шлем убедитесь, что вокруг вас достаточно свободного места — вам придётся приседать,
-        уворачиваться от брошенных предметов и активно двигать руками для бега.
+        Эта VR-игра содержит <b>резкие скримеры, преследование, громкие звуки и темноту</b>.
+        Убедитесь, что вокруг достаточно свободного места — вам придётся приседать, уворачиваться и двигать руками для бега.
       </p>
-      <p style="font-size: 13px; color: #9c8888;">
-        Управление Meta Quest 3S: Стик — шаг | Стик + взмахи руками — спринт | Курок/Хват — брать и бросать предметы | Реальный присед — тихое прохождение под колокольчиками.
-      </p>
-      <button id="accept-btn">Я ГОТОВ ВОЙТИ В ДОМ</button>
+      <button id="accept-btn">1. Я ГОТОВ (ЗАКРЫТЬ ОКНО)</button>
       <div id="vr-btn-container"></div>
+      <div id="err-log">Загрузка движка...</div>
     </div>
   </div>
-  <script type="module" src="./game.js"></script>
+  <script type="module">
+    const logEl = document.getElementById('err-log');
+    try {
+      await import('./game.js?v=2');
+      logEl.style.color = '#6bff8a';
+      logEl.textContent = 'Движок загружен! Нажми кнопку ENTER VR выше.';
+    } catch (err) {
+      logEl.textContent = 'Ошибка: ' + err.message;
+    }
+  </script>
 </body>
 </html>
