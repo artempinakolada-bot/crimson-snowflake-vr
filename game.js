@@ -466,6 +466,142 @@ export function updateWristWatch() {
   drawBar(90, 'СТРАХ', STATE.fear, '#ff2233');
   watchTex.needsUpdate = true;
 }
+export const cageDoorGroup = new THREE.Group();
+export const gateGroup = { wireMesh: null, planksMesh: null, lockMesh: null, leftDoor: null, rightDoor: null };
+export let snowParticles = null;
+export const elvesGroup = [];
+
+export function addSolidWall(x, y, z, w, h, d, mat = MATS.wallpaper, collide = true) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(x, y, z);
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  scene.add(mesh);
+  if (collide) {
+    STATE.wallsColliders.push(
+      new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, y, z), new THREE.Vector3(w, h, d))
+    );
+  }
+  return mesh;
+}
+
+function buildChandelier(x, y, z) {
+  const ch = new THREE.Group();
+  ch.position.set(x, y, z);
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.45, 8), MATS.goldBell);
+  rod.position.y = -0.22;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.02, 8, 18), MATS.goldBell);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = -0.45;
+  ch.add(rod, ring);
+
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff3cc });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), bulbMat);
+    bulb.position.set(Math.cos(a) * 0.36, -0.41, Math.sin(a) * 0.36);
+    ch.add(bulb);
+  }
+  scene.add(ch);
+}
+
+export function buildInteractiveDoor(hingeX, z, width = 1.45, isHorizontal = true) {
+  const doorPivot = new THREE.Group();
+  doorPivot.position.set(hingeX, 0, z);
+
+  const leaf = new THREE.Mesh(
+    new THREE.BoxGeometry(isHorizontal ? width : 0.09, 2.35, isHorizontal ? 0.09 : width),
+    MATS.woodDark
+  );
+  leaf.position.set(isHorizontal ? width / 2 : 0, 1.175, isHorizontal ? 0 : width / 2);
+  leaf.castShadow = true;
+
+  const handle = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 10), MATS.goldBell);
+  handle.position.set(isHorizontal ? width - 0.16 : 0.07, 1.05, isHorizontal ? 0.07 : width - 0.16);
+
+  doorPivot.add(leaf, handle);
+  scene.add(doorPivot);
+
+  const collider = new THREE.Box3().setFromCenterAndSize(
+    new THREE.Vector3(isHorizontal ? hingeX + width / 2 : hingeX, 1.175, isHorizontal ? z : z + width / 2),
+    new THREE.Vector3(isHorizontal ? width : 0.18, 2.35, isHorizontal ? 0.18 : width)
+  );
+  STATE.wallsColliders.push(collider);
+
+  const doorObj = {
+    pivot: doorPivot,
+    isOpen: false,
+    targetAngle: 0,
+    collider,
+    hingeX,
+    z,
+    width,
+    isHorizontal,
+    handleWorld: new THREE.Vector3(
+      isHorizontal ? hingeX + width - 0.16 : hingeX,
+      1.05,
+      isHorizontal ? z : z + width - 0.16
+    )
+  };
+  STATE.doors.push(doorObj);
+  return doorObj;
+}
+
+export function buildWorld() {
+  addSolidWall(0, -0.05, 0, 18, 0.1, 14, MATS.woodFloor, false);
+  addSolidWall(0, 3.6, 0, 18, 0.16, 14, MATS.woodDark, false);
+
+  const carpet = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.015, 4.5), MATS.redBow);
+  carpet.position.set(-2.0, 0.008, -3.5);
+  scene.add(carpet);
+
+  buildChandelier(-1.5, 3.55, -3.5);
+  buildChandelier(0, 3.55, 3.5);
+  buildChandelier(6.2, 3.55, -3.5);
+
+  addSolidWall(0, 1.8, -7, 18, 3.6, 0.3);
+  addSolidWall(-9, 1.8, 0, 0.3, 3.6, 14);
+
+  addSolidWall(9, 1.8, -4.1, 0.3, 3.6, 5.8);
+  addSolidWall(9, 1.8, 4.1, 0.3, 3.6, 5.8);
+  addSolidWall(9, 0.45, 0, 0.3, 0.9, 2.4);
+  addSolidWall(9, 2.95, 0, 0.3, 1.3, 2.4);
+  createBreakableWindow(9, 1.6, 0, 0.06, 1.4, 2.3);
+
+  addSolidWall(4.85, 1.8, 7, 8.2, 3.6, 0.3);
+  addSolidWall(-2.0, 1.8, 7, 2.5, 3.6, 0.3);
+  addSolidWall(-7.2, 1.8, 7, 3.6, 3.6, 0.3);
+  addSolidWall(-4.35, 0.45, 7, 2.2, 0.9, 0.3);
+  addSolidWall(-4.35, 2.95, 7, 2.2, 1.3, 0.3);
+  addSolidWall(0, 2.95, 7, 1.6, 1.3, 0.3);
+  createBreakableWindow(-4.35, 1.6, 7, 2.1, 1.4, 0.06);
+  buildInteractiveDoor(-0.75, 7, 1.5, true);
+
+  addSolidWall(-5.05, 1.8, 0.5, 7.9, 3.6, 0.24);
+  addSolidWall(5.05, 1.8, 0.5, 7.9, 3.6, 0.24);
+  addSolidWall(0, 2.95, 0.5, 2.3, 1.3, 0.24);
+  buildFestiveArchWithBells(0, 0, 0.5);
+
+  addSolidWall(4.2, 1.8, 2.1, 0.24, 3.6, 3.2);
+  addSolidWall(4.2, 1.8, 6.1, 0.24, 3.6, 1.8);
+  addSolidWall(4.2, 2.95, 4.45, 0.24, 1.3, 1.5);
+  buildInteractiveDoor(4.2, 3.7, 1.45, false);
+
+  const snowGround = new THREE.Mesh(new THREE.PlaneGeometry(85, 85), MATS.snow);
+  snowGround.rotation.x = -Math.PI / 2;
+  snowGround.position.y = -0.06;
+  snowGround.receiveShadow = true;
+  scene.add(snowGround);
+
+  buildSnowfall();
+  buildStartingCage(-6.8, 0, -5.2);
+  buildChristmasTree(-2.5, 0, -5.5);
+  buildFireplace(7.2, 0, -6.4);
+  buildDiningTable(3.2, 0, -3.2);
+  buildHidingCloset(-7.6, 0, 3.8);
+  buildElvesWorkshop(6.8, 0, 4.2);
+  buildClosedYardAndNeighborsStreet();
+}
 function buildSnowfall() {
   const count = 1100;
   const geo = new THREE.BufferGeometry();
