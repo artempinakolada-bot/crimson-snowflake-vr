@@ -1,9 +1,9 @@
-<!DOCTYPE html>
+э<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Crimson Snowflake V3.0 — VR Horror</title>
+  <title>Crimson Snowflake — VR Horror (A* NavMesh)</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -36,7 +36,7 @@
       border-radius: 14px;
       box-shadow: 0 0 80px rgba(220, 0, 0, 0.5);
     }
-    h1 { color: #ff2a2a; font-size: 23px; letter-spacing: 2px; margin-bottom: 12px; }
+    h1 { color: #ff2a2a; font-size: 22px; letter-spacing: 2px; margin-bottom: 12px; }
     p { font-size: 14px; line-height: 1.55; color: #d6c5c5; margin-bottom: 16px; }
     button {
       background: #8f0000; color: #fff; border: 1px solid #ff4d4d;
@@ -66,14 +66,14 @@
 <body>
   <div id="warning-screen">
     <div class="warn-box">
-      <h1>⚠️ CRIMSON SNOWFLAKE V3.0 — ХОРРОР</h1>
+      <h1>⚠️ CRIMSON SNOWFLAKE — VR ХОРРОР</h1>
       <p>
-        Игра содержит <b>тяжёлую атмосферу, похищения, преследование, скримеры и жуткие метаморфозы</b>.
-        Включите звук в шлеме на полную громкость.
+        Психологический хоррор: <b>преследование, похищения, скримеры и жуткие метаморфозы</b>.
+        Включите звук в шлеме Meta Quest 3S на максимум.
       </p>
-      <button id="accept-btn">ПОДТВЕРДИТЬ</button>
+      <button id="accept-btn">ПОДТВЕРДИТЬ И НАЧАТЬ</button>
       <div id="vr-btn-container"></div>
-      <div id="err-log">Загрузка V3.0...</div>
+      <div id="err-log">Инициализация модулей...</div>
     </div>
   </div>
   <script type="module">
@@ -81,7 +81,7 @@
     try {
       await import('./game.js?v=' + Date.now());
       logEl.style.color = '#6bff8a';
-      logEl.textContent = 'V3.0 загружена! Нажмите зелёную кнопку ENTER VR.';
+      logEl.textContent = 'Модули загружены! Наденьте Meta Quest 3S и нажмите ENTER VR.';
     } catch (err) {
       logEl.textContent = 'Ошибка: ' + err.message;
     }
