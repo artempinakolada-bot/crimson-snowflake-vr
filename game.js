@@ -1,8 +1,7 @@
-
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 
-// ================= ГЛОБАЛЬНОЕ СОСТОЯНИЕ ИГРЫ (V2.0) =================
+// ================= ГЛОБАЛЬНОЕ СОСТОЯНИЕ V3.0 =================
 export const STATE = {
   started: false,
   mode: 'intro_cutscene', // 'intro_cutscene' | 'gameplay' | 'carried_to_cage' | 'ending_pack' | 'ending_monster' | 'escaped_help'
@@ -12,14 +11,18 @@ export const STATE = {
   captureCount: 0,
   energy: 100,
   hunger: 100,
-  fear: 10,
+  fear: 15,
   isRunning: false,
   isCrouching: false,
   playerHP: 100,
+  // Многоступенчатый сложный побег
+  hasBedroomKey: false,
+  hasGarageKey: false,
   gateWireCut: false,
   gatePlanksRemoved: false,
   iceKeyMelted: false,
   gateUnlocked: false,
+  // Мировые коллекции
   wallsColliders: [],
   doors: [],
   grabbables: [],
@@ -27,6 +30,8 @@ export const STATE = {
   bells: [],
   hidingSpots: [],
   npcs: [],
+  cars: [],
+  // Слух и патруль
   lastNoisePos: null,
   lastNoiseLevel: 0,
   lastNoiseTime: 0,
@@ -36,12 +41,12 @@ export const STATE = {
 
 // ================= СЦЕНА И РЕНДЕР (META QUEST 3S) =================
 export const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x050811);
-scene.fog = new THREE.FogExp2(0x070b15, 0.024);
+scene.background = new THREE.Color(0x040710);
+scene.fog = new THREE.FogExp2(0x060914, 0.022);
 
-export const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 110);
+export const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 130);
 export const playerRig = new THREE.Group();
-playerRig.position.set(0, 1.5, 12.5);
+playerRig.position.set(1.8, 1.5, 10.5);
 playerRig.add(camera);
 scene.add(playerRig);
 
@@ -51,100 +56,162 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.2;
 renderer.xr.enabled = true;
 document.body.appendChild(renderer.domElement);
 
 const vrButton = VRButton.createButton(renderer);
 document.getElementById('vr-btn-container').appendChild(vrButton);
 
-renderer.xr.addEventListener('sessionstart', () => {
+function unlockAudioAndStart() {
   STATE.started = true;
   const warn = document.getElementById('warning-screen');
   if (warn) warn.style.display = 'none';
   if (audioCtx.state === 'suspended') audioCtx.resume();
-  initRealisticAmbience();
-});
-
-const acceptBtn = document.getElementById('accept-btn');
-if (acceptBtn) {
-  acceptBtn.addEventListener('click', () => {
-    STATE.started = true;
-    document.getElementById('warning-screen').style.display = 'none';
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    initRealisticAmbience();
-  });
+  startWindAmbience();
 }
 
-// ================= РЕАЛИСТИЧНЫЙ ЗВУКОВОЙ ДВИЖОК =================
-export const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-let noiseBufferGlobal = null;
-let windGain = null;
+renderer.xr.addEventListener('sessionstart', unlockAudioAndStart);
+const acceptBtn = document.getElementById('accept-btn');
+if (acceptBtn) acceptBtn.addEventListener('click', unlockAudioAndStart);
 
-function createNoiseBuffer() {
-  if (noiseBufferGlobal) return noiseBufferGlobal;
+// ================= РЕАЛИСТИЧНЫЙ ЗВУК И ЖИВОЙ ФОРМАНТНЫЙ ГОЛОС (РАБОТАЕТ В QUEST 3S!) =================
+export const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let pinkNoiseBuf = null;
+let windGainNode = null;
+
+function getPinkNoise() {
+  if (pinkNoiseBuf) return pinkNoiseBuf;
   const len = audioCtx.sampleRate * 2;
   const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-  const data = buf.getChannelData(0);
+  const out = buf.getChannelData(0);
   let b0 = 0, b1 = 0, b2 = 0;
   for (let i = 0; i < len; i++) {
     const w = Math.random() * 2 - 1;
     b0 = 0.99765 * b0 + w * 0.099046;
     b1 = 0.96300 * b1 + w * 0.2965164;
     b2 = 0.57000 * b2 + w * 1.0526913;
-    data[i] = (b0 + b1 + b2 + w * 0.1848) * 0.18;
+    out[i] = (b0 + b1 + b2 + w * 0.1848) * 0.18;
   }
-  noiseBufferGlobal = buf;
+  pinkNoiseBuf = buf;
   return buf;
 }
 
-function initRealisticAmbience() {
-  if (windGain || audioCtx.state === 'suspended') return;
+function startWindAmbience() {
+  if (windGainNode || audioCtx.state === 'suspended') return;
   const src = audioCtx.createBufferSource();
-  src.buffer = createNoiseBuffer();
+  src.buffer = getPinkNoise();
   src.loop = true;
-
   const filter = audioCtx.createBiquadFilter();
   filter.type = 'bandpass';
-  filter.frequency.value = 260;
-  filter.Q.value = 1.4;
-
-  windGain = audioCtx.createGain();
-  windGain.gain.value = 0.06;
-
+  filter.frequency.value = 240;
+  filter.Q.value = 1.6;
+  windGainNode = audioCtx.createGain();
+  windGainNode.gain.value = 0.055;
   src.connect(filter);
-  filter.connect(windGain);
-  windGain.connect(audioCtx.destination);
+  filter.connect(windGainNode);
+  windGainNode.connect(audioCtx.destination);
   src.start(0);
 }
 
-export function playRealisticSFX(type, intensity = 0.6) {
-  if (audioCtx.state === 'suspended') return;
+// Формантный синтезатор речи по слогам: каждый персонаж реально говорит своим голосом в Meta Quest!
+export function playVocalSyllables(role, text) {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
   const now = audioCtx.currentTime;
-  const buf = createNoiseBuffer();
+  const syllables = Math.min(18, Math.max(4, Math.floor(text.length / 3)));
+
+  // Уникальные голосовые связки и форманты для каждого персонажа
+  let basePitch = 95;
+  let formant1 = 500;
+  let formant2 = 1200;
+  let stepTime = 0.13;
+  let waveType = 'sawtooth';
+
+  if (role === 'santa') {
+    basePitch = 58;     // Глубокий хриплый демонический бас Деда Мороза
+    formant1 = 360;
+    formant2 = 880;
+    stepTime = 0.16;
+  } else if (role === 'elf') {
+    basePitch = 340;    // Высокий испуганный голос эльфа
+    formant1 = 920;
+    formant2 = 2400;
+    stepTime = 0.095;
+    waveType = 'triangle';
+  } else if (role === 'neighbor_woman') {
+    basePitch = 225;    // Женский голос соседки
+    formant1 = 780;
+    formant2 = 1950;
+    stepTime = 0.11;
+  } else {
+    basePitch = 122;    // Мужской голос соседа/водителя
+    formant1 = 540;
+    formant2 = 1450;
+    stepTime = 0.11;
+  }
+
+  for (let s = 0; s < syllables; s++) {
+    const t0 = now + s * stepTime;
+    const dur = stepTime * 0.82;
+    const pitchVar = basePitch * (0.88 + Math.sin(s * 1.7) * 0.18);
+
+    const osc = audioCtx.createOscillator();
+    osc.type = waveType;
+    osc.frequency.setValueAtTime(pitchVar, t0);
+    osc.frequency.linearRampToValueAtTime(pitchVar * 0.85, t0 + dur);
+
+    const f1 = audioCtx.createBiquadFilter();
+    f1.type = 'bandpass';
+    f1.frequency.setValueAtTime(formant1 + (s % 3) * 140, t0);
+    f1.Q.value = 3.5;
+
+    const f2 = audioCtx.createBiquadFilter();
+    f2.type = 'bandpass';
+    f2.frequency.setValueAtTime(formant2 + ((s + 1) % 3) * 220, t0);
+    f2.Q.value = 4.0;
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.001, t0);
+    gain.gain.linearRampToValueAtTime(role === 'santa' ? 0.34 : 0.24, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+
+    osc.connect(f1);
+    osc.connect(f2);
+    f1.connect(gain);
+    f2.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.01);
+  }
+}
+export function playRealisticSFX(type, intensity = 0.6) {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const now = audioCtx.currentTime;
+  const buf = getPinkNoise();
 
   if (type === 'snow_step' || type === 'wood_step') {
     const src = audioCtx.createBufferSource();
     src.buffer = buf;
     const filter = audioCtx.createBiquadFilter();
     filter.type = type === 'snow_step' ? 'highpass' : 'lowpass';
-    filter.frequency.value = type === 'snow_step' ? 1800 : 190;
+    filter.frequency.value = type === 'snow_step' ? 1900 : 185;
     const g = audioCtx.createGain();
-    g.gain.setValueAtTime(0.28 * intensity, now);
+    g.gain.setValueAtTime(0.32 * intensity, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
     src.connect(filter);
     filter.connect(g);
     g.connect(audioCtx.destination);
-    src.start(now, Math.random() * 1.2, 0.16);
+    src.start(now, Math.random() * 1.1, 0.16);
   } else if (type === 'glass') {
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 6; k++) {
       const osc = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       osc.type = 'triangle';
-      const t0 = now + k * 0.045;
-      osc.frequency.setValueAtTime(2200 + Math.random() * 2400, t0);
-      osc.frequency.exponentialRampToValueAtTime(600, t0 + 0.18);
-      g.gain.setValueAtTime(0.22, t0);
+      const t0 = now + k * 0.04;
+      osc.frequency.setValueAtTime(2100 + Math.random() * 2500, t0);
+      osc.frequency.exponentialRampToValueAtTime(520, t0 + 0.18);
+      g.gain.setValueAtTime(0.24, t0);
       g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.2);
       osc.connect(g);
       g.connect(audioCtx.destination);
@@ -152,13 +219,13 @@ export function playRealisticSFX(type, intensity = 0.6) {
       osc.stop(t0 + 0.22);
     }
   } else if (type === 'metal_clang' || type === 'bell') {
-    const freqs = type === 'bell' ? new Array(1320, 1980, 2640) : new Array(420, 680, 1150);
+    const freqs = type === 'bell' ? new Array(1320, 1980, 2640) : new Array(380, 640, 1080);
     for (const f of freqs) {
       const osc = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(f, now);
-      g.gain.setValueAtTime(0.16 * intensity, now);
+      g.gain.setValueAtTime(0.18 * intensity, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
       osc.connect(g);
       g.connect(audioCtx.destination);
@@ -170,25 +237,25 @@ export function playRealisticSFX(type, intensity = 0.6) {
     src.buffer = buf;
     const filter = audioCtx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 420;
-    filter.Q.value = 2.5;
+    filter.frequency.value = 390;
+    filter.Q.value = 2.8;
     const g = audioCtx.createGain();
     g.gain.setValueAtTime(0.01, now);
-    g.gain.linearRampToValueAtTime(0.32 * intensity, now + 0.25);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+    g.gain.linearRampToValueAtTime(0.36 * intensity, now + 0.25);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
     src.connect(filter);
     filter.connect(g);
     g.connect(audioCtx.destination);
-    src.start(now, 0.2, 0.8);
+    src.start(now, 0.15, 0.9);
   } else if (type === 'heartbeat') {
     for (let beat = 0; beat < 2; beat++) {
       const t0 = now + beat * 0.16;
       const osc = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(beat === 0 ? 58 : 48, t0);
-      osc.frequency.exponentialRampToValueAtTime(24, t0 + 0.14);
-      g.gain.setValueAtTime(0.38 * intensity, t0);
+      osc.frequency.setValueAtTime(beat === 0 ? 56 : 46, t0);
+      osc.frequency.exponentialRampToValueAtTime(22, t0 + 0.14);
+      g.gain.setValueAtTime(0.4 * intensity, t0);
       g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.15);
       osc.connect(g);
       g.connect(audioCtx.destination);
@@ -199,9 +266,9 @@ export function playRealisticSFX(type, intensity = 0.6) {
     const osc = audioCtx.createOscillator();
     const g = audioCtx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(110, now);
-    osc.frequency.exponentialRampToValueAtTime(34, now + 0.22);
-    g.gain.setValueAtTime(0.35 * intensity, now);
+    osc.frequency.setValueAtTime(105, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.22);
+    g.gain.setValueAtTime(0.36 * intensity, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
     osc.connect(g);
     g.connect(audioCtx.destination);
@@ -218,15 +285,6 @@ export function emitNoise(pos, level, type = 'wood_step') {
   }
   playRealisticSFX(type, level);
 }
-// ================= МНОГОГОЛОСАЯ ОЗВУЧКА + 3D-СУБТИТРЫ =================
-let availableRuVoices = [];
-if ('speechSynthesis' in window) {
-  const loadVoices = () => {
-    availableRuVoices = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().includes('ru'));
-  };
-  loadVoices();
-  window.speechSynthesis.onvoiceschanged = loadVoices;
-}
 
 const subtitleCanvas = document.createElement('canvas');
 subtitleCanvas.width = 1024;
@@ -234,7 +292,7 @@ subtitleCanvas.height = 192;
 const subCtx = subtitleCanvas.getContext('2d');
 const subTex = new THREE.CanvasTexture(subtitleCanvas);
 export const subtitleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: subTex, transparent: true }));
-subtitleSprite.scale.set(2.4, 0.45, 1);
+subtitleSprite.scale.set(2.5, 0.48, 1);
 subtitleSprite.visible = false;
 scene.add(subtitleSprite);
 let subtitleHideTimer = 0;
@@ -247,59 +305,42 @@ export function updateSubtitles(dt) {
 }
 
 export function speakCharacter(role, text, worldAnchorPos = null) {
+  playVocalSyllables(role, text);
+  if (role === 'santa') playRealisticSFX('breath_rasp', 0.75);
+
   if (worldAnchorPos) {
-    subtitleSprite.position.set(worldAnchorPos.x, worldAnchorPos.y + 2.25, worldAnchorPos.z);
+    subtitleSprite.position.set(worldAnchorPos.x, worldAnchorPos.y + 2.3, worldAnchorPos.z);
     subtitleSprite.visible = true;
-    subtitleHideTimer = Math.max(3.5, text.length * 0.08);
+    subtitleHideTimer = Math.max(3.6, text.length * 0.08);
 
     subCtx.clearRect(0, 0, 1024, 192);
-    subCtx.fillStyle = 'rgba(8, 6, 10, 0.8)';
-    subCtx.fillRect(24, 24, 976, 144);
-    subCtx.strokeStyle = role === 'santa' ? '#991111' : (role === 'elf' ? '#22aa44' : '#4499ff');
+    subCtx.fillStyle = 'rgba(8, 5, 10, 0.85)';
+    subCtx.fillRect(20, 20, 984, 152);
+    subCtx.strokeStyle = role === 'santa' ? '#aa1111' : (role === 'elf' ? '#22aa44' : '#4499ff');
     subCtx.lineWidth = 4;
-    subCtx.strokeRect(24, 24, 976, 144);
+    subCtx.strokeRect(20, 20, 984, 152);
 
-    const speakerTitle = role === 'santa' ? 'ДЕД МОРОЗ:' : (role === 'elf' ? 'ЭЛЬФ:' : 'СОСЕД:');
+    const title = role === 'santa' ? 'ДЕД МОРОЗ:' : (role === 'elf' ? 'ЭЛЬФ:' : 'СОСЕД:');
     subCtx.fillStyle = role === 'santa' ? '#ff4444' : (role === 'elf' ? '#66ff88' : '#77ccff');
     subCtx.font = 'bold 28px sans-serif';
-    subCtx.fillText(speakerTitle, 48, 68);
+    subCtx.fillText(title, 44, 66);
 
-    subCtx.fillStyle = '#f2eded';
-    subCtx.font = '26px sans-serif';
-    subCtx.fillText(text.slice(0, 58), 48, 114);
-    if (text.length > 58) subCtx.fillText(text.slice(58, 116), 48, 148);
+    subCtx.fillStyle = '#f5f0f0';
+    subCtx.font = '25px sans-serif';
+    subCtx.fillText(text.slice(0, 58), 44, 112);
+    if (text.length > 58) subCtx.fillText(text.slice(58, 116), 44, 148);
     subTex.needsUpdate = true;
   }
 
-  if (!('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = 'ru-RU';
-
-  if (availableRuVoices.length > 0) {
-    const idx = role === 'santa' ? 0 : (role === 'elf' ? 1 % availableRuVoices.length : 2 % availableRuVoices.length);
-    utter.voice = availableRuVoices[idx];
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ru-RU';
+    u.pitch = role === 'santa' ? 0.22 : (role === 'elf' ? 1.6 : 1.0);
+    u.rate = role === 'santa' ? 0.8 : 1.05;
+    window.speechSynthesis.speak(u);
   }
-
-  if (role === 'santa') {
-    utter.pitch = 0.22;
-    utter.rate = 0.78;
-    playRealisticSFX('breath_rasp', 0.85);
-  } else if (role === 'elf') {
-    utter.pitch = 1.65;
-    utter.rate = 1.18;
-  } else if (role === 'neighbor_woman') {
-    utter.pitch = 1.32;
-    utter.rate = 1.05;
-  } else {
-    utter.pitch = 0.88;
-    utter.rate = 1.02;
-  }
-  utter.volume = 1.0;
-  window.speechSynthesis.speak(utter);
 }
-
-// ================= PBR-ТЕКСТУРЫ И ОСВЕЩЕНИЕ =================
 function createTexture(kind, rx = 1, ry = 1) {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -318,9 +359,9 @@ function createTexture(kind, rx = 1, ry = 1) {
       ctx.fillRect(p, 0, 3, 512);
     }
   } else if (kind === 'wallpaper') {
-    ctx.fillStyle = '#4e4437';
+    ctx.fillStyle = '#4a4034';
     ctx.fillRect(0, 0, 512, 512);
-    ctx.fillStyle = 'rgba(28,22,16,0.32)';
+    ctx.fillStyle = 'rgba(26,20,14,0.32)';
     for (let x = 0; x < 512; x += 32) ctx.fillRect(x, 0, 4, 512);
   } else if (kind === 'brick') {
     ctx.fillStyle = '#572017';
@@ -332,13 +373,13 @@ function createTexture(kind, rx = 1, ry = 1) {
       for (let x = off; x < 512; x += 64) ctx.fillRect(x, y, 4, 32);
     }
   } else if (kind === 'coat') {
-    ctx.fillStyle = '#520808';
+    ctx.fillStyle = '#470606';
     ctx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 1400; i++) {
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(110,10,10,0.28)' : 'rgba(12,0,0,0.45)';
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(95,8,8,0.28)' : 'rgba(10,0,0,0.48)';
       ctx.fillRect(Math.random() * 512, Math.random() * 512, 5, 5);
     }
-    ctx.fillStyle = '#050101';
+    ctx.fillStyle = '#040101';
     for (let p = 0; p < 24; p++) {
       ctx.beginPath();
       const cx = Math.random() * 480 + 16;
@@ -357,7 +398,7 @@ function createTexture(kind, rx = 1, ry = 1) {
       ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
     }
   } else if (kind === 'rust') {
-    ctx.fillStyle = '#292321';
+    ctx.fillStyle = '#26201e';
     ctx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 750; i++) {
       ctx.fillStyle = 'rgba(115,45,16,0.38)';
@@ -383,39 +424,39 @@ export const MATS = {
   wallpaper: new THREE.MeshStandardMaterial({ map: createTexture('wallpaper', 8, 2), roughness: 0.82 }),
   brick: new THREE.MeshStandardMaterial({ map: brickTex, bumpMap: brickTex, bumpScale: 0.025, roughness: 0.78 }),
   santaCoat: new THREE.MeshStandardMaterial({ map: coatTex, bumpMap: coatTex, bumpScale: 0.025, roughness: 0.82 }),
-  monsterSkin: new THREE.MeshStandardMaterial({ color: 0x09090c, roughness: 0.42, metalness: 0.25 }),
-  snow: new THREE.MeshStandardMaterial({ map: createTexture('snow', 18, 18), roughness: 0.9 }),
+  monsterSkin: new THREE.MeshStandardMaterial({ color: 0x070709, roughness: 0.4, metalness: 0.25 }),
+  snow: new THREE.MeshStandardMaterial({ map: createTexture('snow', 22, 22), roughness: 0.9 }),
   rustIron: new THREE.MeshStandardMaterial({ map: rustTex, bumpMap: rustTex, bumpScale: 0.018, roughness: 0.45, metalness: 0.8 }),
   glass: new THREE.MeshPhysicalMaterial({ color: 0xaad4ff, transparent: true, opacity: 0.3, roughness: 0.08 }),
   goldBell: new THREE.MeshStandardMaterial({ color: 0xffcc44, roughness: 0.22, metalness: 0.88 }),
   redBow: new THREE.MeshStandardMaterial({ color: 0x9e0b16, roughness: 0.55 }),
   pine: new THREE.MeshStandardMaterial({ color: 0x11401b, roughness: 0.85 }),
-  asphalt: new THREE.MeshStandardMaterial({ color: 0x1e2126, roughness: 0.9 })
+  asphalt: new THREE.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.9 })
 };
 
-const hemiLight = new THREE.HemisphereLight(0x526b9c, 0x2e1d14, 0.82);
+const hemiLight = new THREE.HemisphereLight(0x526b9c, 0x2e1d14, 0.85);
 scene.add(hemiLight);
 
 const moonLight = new THREE.DirectionalLight(0x88aae6, 0.78);
-moonLight.position.set(18, 28, 16);
+moonLight.position.set(18, 30, 16);
 moonLight.castShadow = true;
 moonLight.shadow.mapSize.set(1024, 1024);
 scene.add(moonLight);
 
-export const fireplaceLight = new THREE.PointLight(0xff6622, 3.0, 14);
-fireplaceLight.position.set(7.2, 1.0, -6.2);
+export const fireplaceLight = new THREE.PointLight(0xff6622, 3.0, 15);
+fireplaceLight.position.set(7.5, 1.0, -6.5);
 scene.add(fireplaceLight);
 
-export const treeLight = new THREE.PointLight(0xffd277, 2.4, 12);
-treeLight.position.set(-2.5, 2.0, -5.5);
+export const treeLight = new THREE.PointLight(0xffd277, 2.5, 13);
+treeLight.position.set(-2.5, 2.0, -5.8);
 scene.add(treeLight);
 
 export const chandelierLight1 = new THREE.PointLight(0xffe8c2, 3.0, 18);
-chandelierLight1.position.set(-1.5, 3.2, -3.5);
+chandelierLight1.position.set(-1.5, 3.3, -3.5);
 scene.add(chandelierLight1);
 
 export const chandelierLight2 = new THREE.PointLight(0xffe8c2, 2.6, 16);
-chandelierLight2.position.set(0, 3.2, 3.5);
+chandelierLight2.position.set(0, 3.3, 3.8);
 scene.add(chandelierLight2);
 
 export const flashLight = new THREE.SpotLight(0xfff6e0, 4.8, 24, Math.PI / 5.2, 0.42, 1.1);
@@ -455,11 +496,10 @@ export function updateWristWatch() {
   drawBar(90, 'СТРАХ', STATE.fear, '#ff2233');
   watchTex.needsUpdate = true;
 }
-// ================= БОЛЬШОЙ ОСОБНЯК, ДВЕРИ И ОКНА =================
 export const cageDoorGroup = new THREE.Group();
 export const gateGroup = { wireMesh: null, planksMesh: null, lockMesh: null, leftDoor: null, rightDoor: null };
 export let snowParticles = null;
-export const elvesGroup = [];
+export const elvesGroup = new Array();
 
 export function addSolidWall(x, y, z, w, h, d, mat = MATS.wallpaper, collide = true) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -495,7 +535,7 @@ function buildChandelier(x, y, z) {
   scene.add(ch);
 }
 
-export function buildInteractiveDoor(hingeX, z, width = 1.45, isHorizontal = true) {
+export function buildInteractiveDoor(hingeX, z, width = 1.45, isHorizontal = true, lockKey = null) {
   const doorPivot = new THREE.Group();
   doorPivot.position.set(hingeX, 0, z);
 
@@ -506,7 +546,10 @@ export function buildInteractiveDoor(hingeX, z, width = 1.45, isHorizontal = tru
   leaf.position.set(isHorizontal ? width / 2 : 0, 1.175, isHorizontal ? 0 : width / 2);
   leaf.castShadow = true;
 
-  const handle = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 10), MATS.goldBell);
+  const handle = new THREE.Mesh(
+    new THREE.SphereGeometry(0.048, 10, 10),
+    lockKey ? new THREE.MeshStandardMaterial({ color: 0xff3333, emissive: 0xaa0000 }) : MATS.goldBell
+  );
   handle.position.set(isHorizontal ? width - 0.16 : 0.07, 1.05, isHorizontal ? 0.07 : width - 0.16);
 
   doorPivot.add(leaf, handle);
@@ -527,6 +570,7 @@ export function buildInteractiveDoor(hingeX, z, width = 1.45, isHorizontal = tru
     z,
     width,
     isHorizontal,
+    lockKey,
     handleWorld: new THREE.Vector3(
       isHorizontal ? hingeX + width - 0.16 : hingeX,
       1.05,
@@ -549,68 +593,68 @@ function createBreakableWindow(x, y, z, w, h, d) {
 }
 
 export function buildWorld() {
-  addSolidWall(0, -0.05, 0, 18, 0.1, 14, MATS.woodFloor, false);
-  addSolidWall(0, 3.6, 0, 18, 0.16, 14, MATS.woodDark, false);
+  addSolidWall(0, -0.05, 0, 18, 0.1, 15, MATS.woodFloor, false);
+  addSolidWall(0, 3.7, 0, 18, 0.16, 15, MATS.woodDark, false);
 
   const carpet = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.015, 4.5), MATS.redBow);
-  carpet.position.set(-2.0, 0.008, -3.5);
+  carpet.position.set(-2.0, 0.008, -3.8);
   scene.add(carpet);
 
-  buildChandelier(-1.5, 3.55, -3.5);
-  buildChandelier(0, 3.55, 3.5);
-  buildChandelier(6.2, 3.55, -3.5);
+  buildChandelier(-1.5, 3.65, -3.8);
+  buildChandelier(0, 3.65, 3.8);
+  buildChandelier(6.4, 3.65, -3.8);
 
-  addSolidWall(0, 1.8, -7, 18, 3.6, 0.3);
-  addSolidWall(-9, 1.8, 0, 0.3, 3.6, 14);
+  addSolidWall(0, 1.85, -7.5, 18, 3.7, 0.3);
+  addSolidWall(-9, 1.85, 0, 0.3, 3.7, 15);
 
-  addSolidWall(9, 1.8, -4.1, 0.3, 3.6, 5.8);
-  addSolidWall(9, 1.8, 4.1, 0.3, 3.6, 5.8);
+  addSolidWall(9, 1.85, -4.35, 0.3, 3.7, 6.3);
+  addSolidWall(9, 1.85, 4.35, 0.3, 3.7, 6.3);
   addSolidWall(9, 0.45, 0, 0.3, 0.9, 2.4);
-  addSolidWall(9, 2.95, 0, 0.3, 1.3, 2.4);
+  addSolidWall(9, 3.05, 0, 0.3, 1.3, 2.4);
   createBreakableWindow(9, 1.6, 0, 0.06, 1.4, 2.3);
 
-  addSolidWall(4.85, 1.8, 7, 8.2, 3.6, 0.3);
-  addSolidWall(-2.0, 1.8, 7, 2.5, 3.6, 0.3);
-  addSolidWall(-7.2, 1.8, 7, 3.6, 3.6, 0.3);
-  addSolidWall(-4.35, 0.45, 7, 2.2, 0.9, 0.3);
-  addSolidWall(-4.35, 2.95, 7, 2.2, 1.3, 0.3);
-  addSolidWall(0, 2.95, 7, 1.6, 1.3, 0.3);
-  createBreakableWindow(-4.35, 1.6, 7, 2.1, 1.4, 0.06);
-  buildInteractiveDoor(-0.75, 7, 1.5, true);
+  addSolidWall(4.85, 1.85, 7.5, 8.2, 3.7, 0.3);
+  addSolidWall(-2.0, 1.85, 7.5, 2.5, 3.7, 0.3);
+  addSolidWall(-7.2, 1.85, 7.5, 3.6, 3.7, 0.3);
+  addSolidWall(-4.35, 0.45, 7.5, 2.2, 0.9, 0.3);
+  addSolidWall(-4.35, 3.05, 7.5, 2.2, 1.3, 0.3);
+  addSolidWall(0, 3.05, 7.5, 1.6, 1.3, 0.3);
+  createBreakableWindow(-4.35, 1.6, 7.5, 2.1, 1.4, 0.06);
+  buildInteractiveDoor(-0.75, 7.5, 1.5, true, null);
 
-  addSolidWall(-5.05, 1.8, 0.5, 7.9, 3.6, 0.24);
-  addSolidWall(5.05, 1.8, 0.5, 7.9, 3.6, 0.24);
-  addSolidWall(0, 2.95, 0.5, 2.3, 1.3, 0.24);
+  addSolidWall(-5.05, 1.85, 0.5, 7.9, 3.7, 0.24);
+  addSolidWall(5.05, 1.85, 0.5, 7.9, 3.7, 0.24);
+  addSolidWall(0, 3.05, 0.5, 2.3, 1.3, 0.24);
   buildFestiveArchWithBells(0, 0, 0.5);
 
-  addSolidWall(4.2, 1.8, 2.1, 0.24, 3.6, 3.2);
-  addSolidWall(4.2, 1.8, 6.1, 0.24, 3.6, 1.8);
-  addSolidWall(4.2, 2.95, 4.45, 0.24, 1.3, 1.5);
-  buildInteractiveDoor(4.2, 3.7, 1.45, false);
+  addSolidWall(4.2, 1.85, 2.1, 0.24, 3.7, 3.2);
+  addSolidWall(4.2, 1.85, 6.35, 0.24, 3.7, 2.3);
+  addSolidWall(4.2, 3.05, 4.45, 0.24, 1.3, 1.5);
+  buildInteractiveDoor(4.2, 3.7, 1.45, false, 'workshopKey');
 
-  const snowGround = new THREE.Mesh(new THREE.PlaneGeometry(85, 85), MATS.snow);
+  const snowGround = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), MATS.snow);
   snowGround.rotation.x = -Math.PI / 2;
   snowGround.position.y = -0.06;
   snowGround.receiveShadow = true;
   scene.add(snowGround);
 
   buildSnowfall();
-  buildStartingCage(-6.8, 0, -5.2);
-  buildChristmasTree(-2.5, 0, -5.5);
-  buildFireplace(7.2, 0, -6.4);
-  buildDiningTable(3.2, 0, -3.2);
-  buildHidingCloset(-7.6, 0, 3.8);
-  buildElvesWorkshop(6.8, 0, 4.2);
+  buildStartingCage(-6.8, 0, -5.5);
+  buildChristmasTree(-2.5, 0, -5.8);
+  buildFireplace(7.5, 0, -6.8);
+  buildDiningTable(3.2, 0, -3.5);
+  buildHidingCloset(-7.6, 0, 4.0);
+  buildElvesWorkshop(6.8, 0, 4.5);
   buildClosedYardAndNeighborsStreet();
 }
 function buildSnowfall() {
-  const count = 1100;
+  const count = 1200;
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    pos[i * 3] = (Math.random() - 0.5) * 55;
-    pos[i * 3 + 1] = Math.random() * 11;
-    pos[i * 3 + 2] = (Math.random() - 0.5) * 55;
+    pos[i * 3] = (Math.random() - 0.5) * 65;
+    pos[i * 3 + 1] = Math.random() * 12;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * 65;
   }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const mat = new THREE.PointsMaterial({ color: 0xeef5ff, size: 0.065, transparent: true, opacity: 0.85 });
@@ -626,7 +670,7 @@ function buildStartingCage(cx, cy, cz) {
     new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(cx + w / 2, h / 2, cz), new THREE.Vector3(0.08, h, d))
   );
 
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+  for (const [sx, sz] of new Array(new Array(-1, -1), new Array(1, -1), new Array(-1, 1), new Array(1, 1))) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, h, 0.06), MATS.rustIron);
     post.position.set(cx + sx * (w / 2), h / 2, cz + sz * (d / 2));
     scene.add(post);
@@ -657,8 +701,8 @@ function buildStartingCage(cx, cy, cz) {
   cageDoorGroup.add(lockBox);
   scene.add(cageDoorGroup);
 
-  addSolidWall(cx + 0.35, 0.38, cz + 1.25, 0.65, 0.76, 0.62, MATS.woodDark, true);
-  spawnGrabbable('candlestick', new THREE.Vector3(cx + 0.25, 0.86, cz + 1.12), 2.2, true);
+  addSolidWall(cx + 0.35, 0.38, cz + 1.15, 0.65, 0.76, 0.62, MATS.woodDark, true);
+  spawnGrabbable('candlestick', new THREE.Vector3(cx + 0.25, 0.86, cz + 1.05), 2.0, true);
 }
 
 function buildFestiveArchWithBells(x, y, z) {
@@ -703,7 +747,7 @@ function buildChristmasTree(x, y, z) {
     treeGroup.add(cone);
   }
 
-  const bulbColors = [0xff2222, 0xffcc00, 0x22ff66, 0x3399ff];
+  const bulbColors = new Array(0xff2222, 0xffcc00, 0x22ff66, 0x3399ff);
   for (let i = 0; i < 32; i++) {
     const t = i / 32;
     const angle = t * Math.PI * 8;
@@ -751,11 +795,11 @@ function buildFireplace(x, y, z) {
 function buildElvesWorkshop(x, y, z) {
   const elfCoat = new THREE.MeshStandardMaterial({ color: 0x197a2d, roughness: 0.7 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.6 });
-  const phrases = [
-    'Тсс! Не открывай дверь, он слышит каждый шаг! Спаси нас!',
-    'Он держит нас здесь взаперти... когда он злится, он ест кого-то из нас!',
-    'Ключ от ворот в ледяном кубе на столе, растопи его у камина!'
-  ];
+  const phrases = new Array(
+    'Тише! Он за дверью! Ключ от ворот заморожен в льдине на столе!',
+    'Когда он злится на шестой раз, он съедает нас и превращается в чудовище!',
+    'Беги к воротам, срежь провод кусачками, сбей доски ломом и открой замок!'
+  );
 
   for (let e = 0; e < 3; e++) {
     const elf = new THREE.Group();
@@ -780,6 +824,7 @@ function buildElvesWorkshop(x, y, z) {
     });
   }
 }
+
 function buildDiningTable(x, y, z) {
   STATE.wallsColliders.push(
     new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, 0.42, z), new THREE.Vector3(2.0, 0.84, 1.1))
@@ -790,7 +835,7 @@ function buildDiningTable(x, y, z) {
   top.castShadow = true;
   scene.add(top);
 
-  for (const [lx, lz] of [[-0.88, -0.45], [0.88, -0.45], [-0.88, 0.45], [0.88, 0.45]]) {
+  for (const [lx, lz] of new Array(new Array(-0.88, -0.45), new Array(0.88, -0.45), new Array(-0.88, 0.45), new Array(0.88, 0.45))) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.76, 8), MATS.woodDark);
     leg.position.set(x + lx, 0.38, z + lz);
     scene.add(leg);
@@ -800,6 +845,7 @@ function buildDiningTable(x, y, z) {
   spawnGrabbable('mandarin', new THREE.Vector3(x - 0.3, 0.88, z - 0.16), 0.2, false);
   spawnGrabbable('mandarin', new THREE.Vector3(x - 0.1, 0.88, z + 0.2), 0.2, false);
   spawnGrabbable('iceKey', new THREE.Vector3(x + 0.52, 0.92, z), 1.4, false);
+  spawnGrabbable('workshopKey', new THREE.Vector3(x + 0.15, 0.88, z - 0.25), 0.4, false);
   spawnGrabbable('chair', new THREE.Vector3(x - 1.35, 0.45, z), 4.5, true);
   spawnGrabbable('crowbar', new THREE.Vector3(7.6, 0.45, -2.5), 3.2, true);
   spawnGrabbable('pliers', new THREE.Vector3(-7.4, 0.85, 2.2), 1.1, false);
@@ -856,17 +902,17 @@ function buildClosedYardAndNeighborsStreet() {
   gateGroup.lockMesh.position.set(0, 0.85, 13.76);
   scene.add(gateGroup.lockMesh);
 
-  const road = new THREE.Mesh(new THREE.BoxGeometry(70, 0.05, 8.5), MATS.asphalt);
+  const road = new THREE.Mesh(new THREE.BoxGeometry(85, 0.05, 9.0), MATS.asphalt);
   road.position.set(0, -0.04, 19.5);
   scene.add(road);
 
-  const neighborHouses = [
+  const neighborHouses = new Array(
     { x: -13, z: 29, color: 0x3b4d63 },
     { x: 0, z: 30, color: 0x5c4738 },
     { x: 13, z: 29, color: 0x3d5445 },
     { x: -23, z: 6, color: 0x4f3d4f },
     { x: 23, z: 6, color: 0x3c4c59 }
-  ];
+  );
 
   const warmWinMat = new THREE.MeshBasicMaterial({ color: 0xffd27d });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x261a16, roughness: 0.8 });
@@ -881,7 +927,7 @@ function buildClosedYardAndNeighborsStreet() {
     roof.rotation.y = Math.PI / 4;
     house.add(body, roof);
 
-    for (const wx of [-1.8, 1.8]) {
+    for (const wx of new Array(-1.8, 1.8)) {
       const win = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.3, 0.1), warmWinMat);
       win.position.set(wx, 2.0, -3.26);
       const winBack = win.clone();
@@ -891,8 +937,8 @@ function buildClosedYardAndNeighborsStreet() {
     scene.add(house);
   }
 
-  buildStreetCar(-5.5, 0, 18.2, 0x1e3b6e);
-  buildStreetCar(6.8, 0, 20.8, 0x7a1c1c);
+  buildStreetCar(-6.0, 0, 18.2, 0x1e3b6e);
+  buildStreetCar(6.8, 0, 21.0, 0x7a1c1c);
 
   spawnNeighborNPC(-4.2, 0, 17.5, 'neighbor_man', 'Эй, парень! Ты откуда выбежал?! Садись в машину, я вызываю полицию!');
   spawnNeighborNPC(5.5, 0, 22.0, 'neighbor_woman', 'Боже мой, ты весь дрожишь! Иди скорее в наш дом, мы в безопасности!');
@@ -909,7 +955,7 @@ function buildStreetCar(x, y, z, colorHex) {
   car.add(chassis, cabin);
 
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
-  for (const [wx, wz] of [[-1.15, -0.88], [1.15, -0.88], [-1.15, 0.88], [1.15, 0.88]]) {
+  for (const [wx, wz] of new Array(new Array(-1.15, -0.88), new Array(1.15, -0.88), new Array(-1.15, 0.88), new Array(1.15, 0.88))) {
     const w = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14), wheelMat);
     w.rotation.x = Math.PI / 2;
     w.position.set(wx, 0.34, wz);
@@ -917,7 +963,7 @@ function buildStreetCar(x, y, z, colorHex) {
   }
 
   const headMat = new THREE.MeshBasicMaterial({ color: 0xffffdd });
-  for (const fz of [-0.55, 0.55]) {
+  for (const fz of new Array(-0.55, 0.55)) {
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), headMat);
     lamp.position.set(1.9, 0.68, fz);
     car.add(lamp);
@@ -927,6 +973,7 @@ function buildStreetCar(x, y, z, colorHex) {
   car.add(carLight);
 
   scene.add(car);
+  STATE.cars.push(car);
 }
 
 function spawnNeighborNPC(x, y, z, role, phrase) {
@@ -950,7 +997,7 @@ function spawnNeighborNPC(x, y, z, role, phrase) {
     isRescuer: true
   });
 }
-// ================= ДЕТАЛИЗИРОВАННЫЕ 3D-МОДЕЛИ ПРЕДМЕТОВ =================
+
 export function spawnGrabbable(kind, pos, mass = 1.0, heavy = false) {
   const group = new THREE.Group();
 
@@ -980,7 +1027,7 @@ export function spawnGrabbable(kind, pos, mass = 1.0, heavy = false) {
     cross.position.y = 0.26;
     group.add(base, stem, cross);
     const candleMat = new THREE.MeshStandardMaterial({ color: 0xf5eedc, roughness: 0.5 });
-    for (const cx of [-0.09, 0, 0.09]) {
+    for (const cx of new Array(-0.09, 0, 0.09)) {
       const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.11, 8), candleMat);
       candle.position.set(cx, cx === 0 ? 0.34 : 0.31, 0);
       group.add(candle);
@@ -1002,6 +1049,14 @@ export function spawnGrabbable(kind, pos, mass = 1.0, heavy = false) {
     const jaw = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.08, 8), MATS.rustIron);
     jaw.position.y = 0.06;
     group.add(h1, h2, jaw);
+  } else if (kind === 'workshopKey') {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.025, 0.007, 8, 12),
+      new THREE.MeshStandardMaterial({ color: 0xff3333, emissive: 0xaa0000, emissiveIntensity: 0.9 })
+    );
+    const bit = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.055, 0.01), MATS.goldBell);
+    bit.position.y = -0.04;
+    group.add(ring, bit);
   } else if (kind === 'iceKey') {
     const iceMat = new THREE.MeshPhysicalMaterial({ color: 0x88ddff, transparent: true, opacity: 0.65, roughness: 0.08 });
     const iceBlock = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.19, 0.19), iceMat);
@@ -1017,7 +1072,7 @@ export function spawnGrabbable(kind, pos, mass = 1.0, heavy = false) {
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.46), MATS.woodDark);
     seat.position.y = 0.02;
     group.add(seat);
-    for (const [lx, lz] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]]) {
+    for (const [lx, lz] of new Array(new Array(-0.19, -0.19), new Array(0.19, -0.19), new Array(-0.19, 0.19), new Array(0.19, 0.19))) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.44, 8), MATS.woodDark);
       leg.position.set(lx, -0.21, lz);
       group.add(leg);
@@ -1037,6 +1092,14 @@ export function spawnGrabbable(kind, pos, mass = 1.0, heavy = false) {
     group.add(orb);
   }
 
+  // Магнитный ореол-индикатор хвата (загорается, когда рука поднесена близко к предмету!)
+  const hoverRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.06, 0.08, 16),
+    new THREE.MeshBasicMaterial({ color: 0x66ffaa, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+  );
+  hoverRing.visible = false;
+  group.add(hoverRing);
+
   group.position.copy(pos);
   group.traverse((c) => {
     if (c.isMesh) c.castShadow = true;
@@ -1046,6 +1109,7 @@ export function spawnGrabbable(kind, pos, mass = 1.0, heavy = false) {
     kind,
     mass,
     heavy,
+    hoverRing,
     velocity: new THREE.Vector3(),
     grabbedBy: null,
     isMelted: false,
@@ -1055,8 +1119,6 @@ export function spawnGrabbable(kind, pos, mass = 1.0, heavy = false) {
   STATE.grabbables.push(group);
   return group;
 }
-
-// ================= ПСИХОЛОГИЧЕСКИЙ ХОРРОР-ДЕД МОРОЗ =================
 export const santa = {
   root: new THREE.Group(),
   torso: new THREE.Group(),
@@ -1079,8 +1141,8 @@ export const santa = {
   eyeLookTarget: new THREE.Vector2(0, 0),
   speakMouthOpen: 0,
   stepSoundTimer: 0,
-  waypoints: [
-    new THREE.Vector3(-4.6, 0, -4.2),
+  waypoints: new Array(
+    new THREE.Vector3(-4.6, 0, -4.5),
     new THREE.Vector3(-2.5, 0, -3.5),
     new THREE.Vector3(3.2, 0, -4.8),
     new THREE.Vector3(0.0, 0, -1.2),
@@ -1088,7 +1150,7 @@ export const santa = {
     new THREE.Vector3(-4.5, 0, 3.8),
     new THREE.Vector3(0.0, 0, 2.5),
     new THREE.Vector3(0.0, 0, -1.2)
-  ],
+  ),
   wpIndex: 0,
   flightCycleTimer: 110,
   scareCooldown: 14,
@@ -1154,7 +1216,7 @@ export function buildEvilSanta() {
   nose.position.set(0, 0.005, 0.215);
   santa.headGroup.add(nose);
 
-  for (const bx of [-0.07, 0.07]) {
+  for (const bx of new Array(-0.07, 0.07)) {
     const brow = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.028, 0.035), furMat);
     brow.position.set(bx, 0.078, 0.195);
     brow.rotation.z = bx < 0 ? -0.42 : 0.42;
@@ -1191,7 +1253,7 @@ export function buildEvilSanta() {
 
   const glassFrameMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.9, roughness: 0.25 });
   const lensMat = new THREE.MeshPhysicalMaterial({ color: 0xddeeff, transparent: true, opacity: 0.3, roughness: 0.05 });
-  for (const ex of [-0.068, 0.068]) {
+  for (const ex of new Array(-0.068, 0.068)) {
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.005, 8, 18), glassFrameMat);
     rim.position.set(ex, 0.04, 0.214);
     const lens = new THREE.Mesh(new THREE.CircleGeometry(0.044, 16), lensMat);
@@ -1276,7 +1338,7 @@ export function buildEvilSanta() {
 }
 function santaCanStepTo(nextPos) {
   for (const door of STATE.doors) {
-    if (!door.isOpen && door.handleWorld.distanceTo(nextPos) < 1.8) {
+    if (!door.isOpen && !door.lockKey && door.handleWorld.distanceTo(nextPos) < 1.8) {
       door.isOpen = true;
       door.targetAngle = -1.45;
       door.collider.makeEmpty();
@@ -1305,9 +1367,9 @@ function getSafeNextWaypoint(currentPos, finalTarget) {
     return new THREE.Vector3(0, 0, currentPos.z < 0.5 ? 1.0 : 0.0);
   }
 
-  const sameYard = (currentPos.z < 7 && finalTarget.z < 7) || (currentPos.z >= 7 && finalTarget.z >= 7);
+  const sameYard = (currentPos.z < 7.5 && finalTarget.z < 7.5) || (currentPos.z >= 7.5 && finalTarget.z >= 7.5);
   if (!sameYard) {
-    return new THREE.Vector3(0, 0, currentPos.z < 7 ? 7.6 : 6.4);
+    return new THREE.Vector3(0, 0, currentPos.z < 7.5 ? 8.1 : 6.9);
   }
 
   return finalTarget;
@@ -1374,15 +1436,15 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
   if (STATE.mode === 'intro_cutscene') {
     STATE.introTimer += dt;
     const t = Math.min(1, STATE.introTimer / 7.5);
-    const endPos = new THREE.Vector3(-5.2, 0, -4.5);
+    const endPos = new THREE.Vector3(-5.2, 0, -4.8);
     const curCutPos = getSafeNextWaypoint(santa.root.position, endPos);
     santa.root.position.lerp(curCutPos, dt * 1.1);
-    santa.root.lookAt(-6.8, 0, -5.2);
+    santa.root.lookAt(-6.8, 0, -5.5);
 
     playerRig.position.set(
       THREE.MathUtils.lerp(1.5, -3.5, t),
       1.6,
-      THREE.MathUtils.lerp(9.2, -3.2, t)
+      THREE.MathUtils.lerp(9.2, -3.5, t)
     );
     camera.lookAt(santa.root.position.x, 1.35, santa.root.position.z);
 
@@ -1395,20 +1457,20 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
       speakFn('santa', 'Тише... не кричи. Скоро ты станешь самым лучшим подарком под моей ёлкой.', santa.root.position);
     }
     if (STATE.introTimer >= 7.8) {
-      playerRig.position.set(-6.8, 0, -5.2);
+      playerRig.position.set(-6.8, 0, -5.5);
       STATE.mode = 'gameplay';
       STATE.inCage = true;
       STATE.cageBroken = false;
       cageDoorGroup.rotation.y = 0;
       santa.rightArm.rotation.x = 0;
-      santa.root.position.set(-4.6, 0, -4.2);
+      santa.root.position.set(-4.6, 0, -4.5);
       speakFn('santa', 'Сиди в клетке. Я буду рядом... и я слышу каждый твой вздох.', santa.root.position);
     }
     return;
   }
 
   if (STATE.mode === 'carried_to_cage') {
-    const cageFront = new THREE.Vector3(-5.2, 0, -4.4);
+    const cageFront = new THREE.Vector3(-5.2, 0, -4.7);
     const stepTarget = getSafeNextWaypoint(santa.root.position, cageFront);
     const dir = new THREE.Vector3().subVectors(stepTarget, santa.root.position).setY(0);
 
@@ -1427,7 +1489,7 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
       santa.leftLeg.rotation.x = Math.sin(stride) * 0.48;
       santa.rightLeg.rotation.x = -Math.sin(stride) * 0.48;
     } else {
-      playerRig.position.set(-6.8, 0, -5.2);
+      playerRig.position.set(-6.8, 0, -5.5);
       STATE.inCage = true;
       STATE.cageBroken = false;
       cageDoorGroup.rotation.y = 0;
@@ -1439,11 +1501,10 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
     }
     return;
   }
-
-  if (STATE.mode === 'ending_monster') {
+if (STATE.mode === 'ending_monster') {
     santa.monsterTimer += dt;
     if (santa.monsterStage === 0) {
-      const elfTarget = new THREE.Vector3(6.5, 0, 4.0);
+      const elfTarget = new THREE.Vector3(6.5, 0, 4.2);
       const step = getSafeNextWaypoint(santa.root.position, elfTarget);
       const d = new THREE.Vector3().subVectors(step, santa.root.position).setY(0);
       if (d.length() > 0.45) {
@@ -1508,7 +1569,7 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
     if (STATE.santaAwayTimer <= 0 || loudAlert) {
       STATE.santaAway = false;
       santa.flightCycleTimer = 180;
-      santa.root.position.set(0, 0, 8.2);
+      santa.root.position.set(0, 0, 8.5);
       santa.state = 'patrol';
       emitNoise(santa.root.position, 1.0, 'wood_step');
       speakFn('santa', loudAlert ? 'Я слышал звон разбитого стекла... Я вернулся!' : 'Я привёз новых детей. Пора проверить, на месте ли ты.', santa.root.position);
@@ -1519,6 +1580,7 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
   const desiredTilt = santa.state === 'chase' ? 0.28 : (santa.state === 'stalk_corner' ? -0.35 : 0.08);
   santa.headGroup.rotation.z = THREE.MathUtils.lerp(santa.headGroup.rotation.z, desiredTilt, dt * 3.5);
   santa.headGroup.rotation.x = THREE.MathUtils.lerp(santa.headGroup.rotation.x, 0.15, dt * 4);
+
   const targetJaw = santa.speakMouthOpen > 0 ? Math.abs(Math.sin(santa.animTime * 14)) * 0.42 : 0.04;
   santa.jaw.rotation.x = THREE.MathUtils.lerp(santa.jaw.rotation.x, targetJaw, dt * 16);
   if (santa.speakMouthOpen > 0) santa.speakMouthOpen -= dt;
@@ -1610,7 +1672,7 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
       santa.stepSoundTimer -= dt * moveSpeed;
       if (santa.stepSoundTimer <= 0) {
         santa.stepSoundTimer = 0.85;
-        playRealisticSFX(santa.root.position.z > 7 ? 'snow_step' : 'wood_step', 0.45);
+        playRealisticSFX(santa.root.position.z > 7.5 ? 'snow_step' : 'wood_step', 0.45);
       }
     }
 
@@ -1634,12 +1696,12 @@ export function updateEvilSanta(dt, playerPos, isPlayerHidden, speakFn) {
     santa.heldItem.position.copy(handWorldPos);
   }
 }
-// ================= 3D-РУКИ ИГРОКА, ДВЕРИ И ФИЗИКА =================
-export const controllers = [];
-export const handMeshes = [];
-const heldByHand = [null, null];
-const prevHandPos = [new THREE.Vector3(), new THREE.Vector3()];
-const handVelocity = [new THREE.Vector3(), new THREE.Vector3()];
+// ================= 3D-РУКИ ИГРОКА, МАГНИТНЫЙ ХВАТ И ДВЕРИ =================
+export const controllers = new Array();
+export const handMeshes = new Array();
+const heldByHand = new Array(null, null);
+const prevHandPos = new Array(new THREE.Vector3(), new THREE.Vector3());
+const handVelocity = new Array(new THREE.Vector3(), new THREE.Vector3());
 let playerStepTimer = 0;
 
 function createRealisticHand(isLeft) {
@@ -1729,12 +1791,17 @@ export function setupControllers() {
 }
 
 function tryInteractOrGrab(handIndex) {
-  if (heldByHand[handIndex]) return;
+  if (heldByHand.at(handIndex)) return;
   const handPos = new THREE.Vector3();
-  controllers[handIndex].getWorldPosition(handPos);
+  controllers.at(handIndex).getWorldPosition(handPos);
 
+  // 1. Открытие/закрытие дверей (если дверь закрыта на ключ — проверяем наличие ключа!)
   for (const door of STATE.doors) {
-    if (door.handleWorld.distanceTo(handPos) < 0.55) {
+    if (door.handleWorld.distanceTo(handPos) < 0.72) {
+      if (door.lockKey === 'workshopKey' && !STATE.hasBedroomKey) {
+        playRealisticSFX('metal_clang', 0.6);
+        return;
+      }
       door.isOpen = !door.isOpen;
       door.targetAngle = door.isOpen ? -1.45 : 0;
       if (door.isOpen) {
@@ -1754,8 +1821,9 @@ function tryInteractOrGrab(handIndex) {
     }
   }
 
+  // 2. Магнитный захват любого предмета в радиусе 0.78 метра
   let closest = null;
-  let minDist = 0.42;
+  let minDist = 0.78;
   for (const item of STATE.grabbables) {
     if (!item.visible || item.userData.grabbedBy === 'santa') continue;
     const d = item.position.distanceTo(handPos);
@@ -1768,6 +1836,12 @@ function tryInteractOrGrab(handIndex) {
     heldByHand[handIndex] = closest;
     closest.userData.grabbedBy = handIndex;
     closest.userData.velocity.set(0, 0, 0);
+    if (closest.userData.hoverRing) closest.userData.hoverRing.visible = false;
+
+    if (closest.userData.kind === 'workshopKey') {
+      STATE.hasBedroomKey = true;
+      playRealisticSFX('bell', 0.5);
+    }
 
     if (closest.userData.kind === 'darkRelic' && STATE.mode === 'gameplay') {
       STATE.mode = 'ending_monster';
@@ -1779,14 +1853,13 @@ function tryInteractOrGrab(handIndex) {
 }
 
 function releaseItem(handIndex) {
-  const item = heldByHand[handIndex];
+  const item = heldByHand.at(handIndex);
   if (!item) return;
   heldByHand[handIndex] = null;
   item.userData.grabbedBy = null;
   const massFactor = Math.max(0.35, 1.4 / item.userData.mass);
-  item.userData.velocity.copy(handVelocity[handIndex]).multiplyScalar(massFactor);
+  item.userData.velocity.copy(handVelocity.at(handIndex)).multiplyScalar(massFactor);
 }
-
 export function updateHandsAndPhysics(dt) {
   for (const door of STATE.doors) {
     door.pivot.rotation.y = THREE.MathUtils.lerp(door.pivot.rotation.y, door.targetAngle, dt * 7);
@@ -1796,40 +1869,54 @@ export function updateHandsAndPhysics(dt) {
   camera.getWorldPosition(headPos);
   STATE.isCrouching = headPos.y < 1.15;
 
-  if (controllers[0]) {
+  if (controllers.at(0)) {
     const lPos = new THREE.Vector3();
     const lDir = new THREE.Vector3(0, 0, -1);
-    controllers[0].getWorldPosition(lPos);
-    lDir.applyQuaternion(controllers[0].getWorldQuaternion(new THREE.Quaternion()));
+    controllers.at(0).getWorldPosition(lPos);
+    lDir.applyQuaternion(controllers.at(0).getWorldQuaternion(new THREE.Quaternion()));
     flashLightTarget.position.copy(lPos).addScaledVector(lDir, 5);
   }
 
   if (STATE.mode !== 'gameplay') return;
 
+  // Подсветка зелёным кольцом предметов, до которых можно дотянуться рукой
+  const hPos0 = new THREE.Vector3();
+  const hPos1 = new THREE.Vector3();
+  if (controllers.at(0)) controllers.at(0).getWorldPosition(hPos0);
+  if (controllers.at(1)) controllers.at(1).getWorldPosition(hPos1);
+
+  for (const item of STATE.grabbables) {
+    if (!item.userData.hoverRing) continue;
+    const nearHand = item.visible && item.userData.grabbedBy === null &&
+      (item.position.distanceTo(hPos0) < 0.78 || item.position.distanceTo(hPos1) < 0.78);
+    item.userData.hoverRing.visible = nearHand;
+    if (nearHand) item.userData.hoverRing.lookAt(headPos);
+  }
+
   const session = renderer.xr.getSession();
   let armSwingEnergy = 0;
 
   for (let i = 0; i < 2; i++) {
-    const ctrl = controllers[i];
+    const ctrl = controllers.at(i);
     if (!ctrl) continue;
     const curPos = new THREE.Vector3();
     ctrl.getWorldPosition(curPos);
     if (dt > 0) {
-      handVelocity[i].subVectors(curPos, prevHandPos[i]).divideScalar(dt);
-      armSwingEnergy += handVelocity[i].length();
+      handVelocity.at(i).subVectors(curPos, prevHandPos.at(i)).divideScalar(dt);
+      armSwingEnergy += handVelocity.at(i).length();
     }
-    prevHandPos[i].copy(curPos);
+    prevHandPos.at(i).copy(curPos);
 
-    const item = heldByHand[i];
+    const item = heldByHand.at(i);
     if (item) {
-      const twoHands = heldByHand[0] === item && heldByHand[1] === item;
-      const lag = twoHands ? 22 : Math.max(5, 20 / item.userData.mass);
+      const twoHands = heldByHand.at(0) === item && heldByHand.at(1) === item;
+      const lag = twoHands ? 22 : Math.max(6, 22 / item.userData.mass);
       item.position.lerp(curPos, Math.min(1, dt * lag));
       item.quaternion.slerp(ctrl.getWorldQuaternion(new THREE.Quaternion()), Math.min(1, dt * lag));
 
       if (STATE.inCage && !STATE.cageBroken) {
-        const lockWorld = new THREE.Vector3(-5.25, 1.0, -4.35);
-        if (item.position.distanceTo(lockWorld) < 0.55 && item.userData.heavy) {
+        const lockWorld = new THREE.Vector3(-5.25, 1.0, -4.65);
+        if (item.position.distanceTo(lockWorld) < 0.65 && item.userData.heavy) {
           STATE.cageBroken = true;
           STATE.inCage = false;
           cageDoorGroup.rotation.y = -1.6;
@@ -1837,7 +1924,7 @@ export function updateHandsAndPhysics(dt) {
         }
       }
 
-      if (item.userData.kind === 'mandarin' && item.position.distanceTo(headPos) < 0.25) {
+      if (item.userData.kind === 'mandarin' && item.position.distanceTo(headPos) < 0.28) {
         item.visible = false;
         heldByHand[i] = null;
         STATE.hunger = Math.min(100, STATE.hunger + 35);
@@ -1846,7 +1933,7 @@ export function updateHandsAndPhysics(dt) {
       }
 
       if (item.userData.kind === 'iceKey' && !item.userData.isMelted) {
-        if (item.position.distanceTo(new THREE.Vector3(7.2, 0.4, -6.1)) < 0.95) {
+        if (item.position.distanceTo(new THREE.Vector3(7.5, 0.4, -6.5)) < 1.05) {
           item.userData.isMelted = true;
           STATE.iceKeyMelted = true;
           if (item.userData.iceBlock) item.userData.iceBlock.visible = false;
@@ -1854,7 +1941,7 @@ export function updateHandsAndPhysics(dt) {
         }
       }
 
-      if (item.position.distanceTo(new THREE.Vector3(0, 1.2, 13.8)) < 1.2) {
+      if (item.position.distanceTo(new THREE.Vector3(0, 1.2, 13.8)) < 1.3) {
         if (item.userData.kind === 'pliers' && !STATE.gateWireCut) {
           STATE.gateWireCut = true;
           gateGroup.wireMesh.visible = false;
@@ -1882,22 +1969,22 @@ export function updateHandsAndPhysics(dt) {
     for (const src of session.inputSources) {
       if (!src.gamepad) continue;
       const axes = src.gamepad.axes;
-      if (axes.length >= 4 && (Math.abs(axes[2]) > 0.15 || Math.abs(axes[3]) > 0.15)) {
-        moveX = axes[2];
-        moveY = axes[3];
-      } else if (axes.length >= 2 && (Math.abs(axes[0]) > 0.15 || Math.abs(axes[1]) > 0.15)) {
-        moveX = axes[0];
-        moveY = axes[1];
+      if (axes.length >= 4 && (Math.abs(axes.at(2)) > 0.15 || Math.abs(axes.at(3)) > 0.15)) {
+        moveX = axes.at(2);
+        moveY = axes.at(3);
+      } else if (axes.length >= 2 && (Math.abs(axes.at(0)) > 0.15 || Math.abs(axes.at(1)) > 0.15)) {
+        moveX = axes.at(0);
+        moveY = axes.at(1);
       }
-      if (src.gamepad.buttons && src.gamepad.buttons[3] && src.gamepad.buttons[3].pressed) {
+      if (src.gamepad.buttons && src.gamepad.buttons.at(3) && src.gamepad.buttons.at(3).pressed) {
         thumbstickPressed = true;
       }
     }
 
     if (Math.abs(moveX) > 0.15 || Math.abs(moveY) > 0.15) {
-      const wantsSprint = (armSwingEnergy > 1.1 || thumbstickPressed) && STATE.energy > 5;
+      const wantsSprint = (armSwingEnergy > 1.0 || thumbstickPressed) && STATE.energy > 5;
       STATE.isRunning = wantsSprint;
-      const speed = wantsSprint ? 4.2 : (STATE.isCrouching ? 1.15 : 2.1);
+      const speed = wantsSprint ? 4.3 : (STATE.isCrouching ? 1.15 : 2.15);
 
       const camDir = new THREE.Vector3();
       camera.getWorldDirection(camDir);
@@ -1911,13 +1998,14 @@ export function updateHandsAndPhysics(dt) {
 
       const tryX = playerRig.position.clone().add(new THREE.Vector3(moveVec.x, 0, 0));
       if (!checkPlayerBlocked(tryX)) playerRig.position.x = tryX.x;
+
       const tryZ = playerRig.position.clone().add(new THREE.Vector3(0, 0, moveVec.z));
       if (!checkPlayerBlocked(tryZ)) playerRig.position.z = tryZ.z;
 
       playerStepTimer -= dt * speed;
       if (playerStepTimer <= 0) {
         playerStepTimer = 0.85;
-        const onSnow = playerRig.position.z > 7.0 || Math.abs(playerRig.position.x) > 9.0;
+        const onSnow = playerRig.position.z > 7.5 || Math.abs(playerRig.position.x) > 9.0;
         const stepType = onSnow ? 'snow_step' : 'wood_step';
         if (wantsSprint) {
           STATE.energy = Math.max(0, STATE.energy - dt * 12);
@@ -1943,8 +2031,8 @@ export function updateHandsAndPhysics(dt) {
     if (!item.visible || item.userData.grabbedBy !== null) continue;
 
     if (STATE.inCage && !STATE.cageBroken) {
-      const lockWorld = new THREE.Vector3(-5.25, 1.0, -4.35);
-      if (item.position.distanceTo(lockWorld) < 0.55 && (item.userData.heavy || item.userData.velocity.length() > 1.5)) {
+      const lockWorld = new THREE.Vector3(-5.25, 1.0, -4.65);
+      if (item.position.distanceTo(lockWorld) < 0.65 && (item.userData.heavy || item.userData.velocity.length() > 1.5)) {
         STATE.cageBroken = true;
         STATE.inCage = false;
         cageDoorGroup.rotation.y = -1.6;
@@ -1985,7 +2073,7 @@ export function updateHandsAndPhysics(dt) {
 
 function checkPlayerBlocked(pos) {
   if (STATE.inCage && !STATE.cageBroken) {
-    if (pos.x < -7.5 || pos.x > -6.1 || pos.z < -5.9 || pos.z > -4.5) return true;
+    if (pos.x < -7.5 || pos.x > -6.1 || pos.z < -6.2 || pos.z > -4.8) return true;
   }
   const pBox = new THREE.Box3().setFromCenterAndSize(
     new THREE.Vector3(pos.x, 1.0, pos.z),
@@ -1999,14 +2087,14 @@ function checkPlayerBlocked(pos) {
   }
   return false;
 }
-// ================= ДИАЛОГИ И ГЛАВНЫЙ ЦИКЛ =================
-const ambientSantaPhrases = [
+// ================= ГЛАВНЫЙ ЦИКЛ И ДИАЛОГИ =================
+const ambientSantaPhrases = new Array(
   'Где же ты прячешься... ёлке не хватает главного украшения...',
   'Слышу, как стучит твоё маленькое сердце...',
   'Не пытайся открыть ворота, за ними тебе никто не поможет...',
   'Настоящий Дед Мороз заплатит мне дорого за такой редкий подарок...',
   'Бойся сильнее... страх делает тебя идеальным.'
-];
+);
 
 const giftBoxEnding = new THREE.Mesh(
   new THREE.BoxGeometry(1.4, 1.8, 1.4),
@@ -2094,7 +2182,7 @@ renderer.setAnimationLoop(() => {
         ambientSpeechTimer -= dt;
         if (ambientSpeechTimer <= 0) {
           ambientSpeechTimer = 20 + Math.random() * 12;
-          const phrase = ambientSantaPhrases[Math.floor(Math.random() * ambientSantaPhrases.length)];
+          const phrase = ambientSantaPhrases.at(Math.floor(Math.random() * ambientSantaPhrases.length));
           speakCharacter('santa', phrase, santa.root.position);
         }
       }
@@ -2121,3 +2209,6 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
+
+
+
